@@ -1,11 +1,13 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
+// Le site vit dans le sous-dossier luxbal/ du dépôt RITT. Vercel (Root Directory
+// = luxbal) attend que la racine de traçage soit la racine du dépôt : avec la
+// racine sur luxbal/, le déploiement échoue (ENOENT .next/package.json).
+const repoRoot = path.join(__dirname, "..");
+
 const nextConfig: NextConfig = {
-  // Le site vit dans un sous-dossier du dépôt : on fixe la racine pour ne pas
-  // mélanger avec le projet parent.
-  turbopack: { root: path.resolve(__dirname) },
-  outputFileTracingRoot: path.resolve(__dirname),
+  outputFileTracingRoot: repoRoot,
 };
 
 export default nextConfig;
