@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Palette extraite de la carte de visite LUX BAL / OFEIR LEGACY */
+@theme {
+  --color-cream: #f5f1e5;
+  --color-ivory: #fbf8ef;
+  --color-navy: #0b1545;
+  --color-ink: #0d0d0d;
+  --color-gold: #c9a24a;
+  --color-gold-light: #f2d27a;
+  --color-gold-deep: #8a6a2e;
+  --color-bronze: #775a2a;
+
+  --font-display: var(--font-bodoni), "Didot", serif;
+  --font-sans: var(--font-montserrat), system-ui, sans-serif;
+  --font-arabic: var(--font-amiri), "Noto Naskh Arabic", serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+}
+
+.text-gold-gradient {
+  background: linear-gradient(180deg, #f9dd7c 0%, #e0b24c 45%, #a8781f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /* évite que les lettres arabes débordantes soient rognées */
+  padding: 0.2em 0.15em;
+  line-height: 1.5;
+}
+
+.bg-gold-gradient {
+  background: linear-gradient(135deg, #f2d27a 0%, #c9a24a 50%, #8a6a2e 100%);
+}
+
+.gold-rule {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #c9a24a 15%, #f2d27a 50%, #c9a24a 85%, transparent);
+}
+
+.tracking-luxe {
+  letter-spacing: 0.25em;
+}
