@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="800" height="1000">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf8ef"/><stop offset="1" stop-color="#efe7d2"/></linearGradient>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d27a"/><stop offset=".5" stop-color="#c9a24a"/><stop offset="1" stop-color="#8a6a2e"/></linearGradient></defs>
+<rect width="400" height="500" fill="url(#bg)"/>
+<ellipse cx="200" cy="395" rx="120" ry="12" fill="#0b1545" opacity=".08"/>
+<g transform="translate(0 20)"><path d="M170 70 L230 70 L240 130 L300 350 L100 350 L160 130 Z" fill="#151515" stroke="url(#g)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M160 130 L240 130" fill="none" stroke="url(#g)" stroke-width="2" stroke-linecap="round" opacity=".8"/></g>
+<text x="200" y="470" text-anchor="middle" font-family="Georgia,serif" font-size="16" letter-spacing="6" fill="#8a6a2e">LUX BAL</text>
+</svg>

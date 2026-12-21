@@ -37,7 +37,7 @@ const productSchema = z.object({
   featured: z.boolean().default(false),
   images: z.array(z.string().max(500)).max(20).default([]),
   i18n: i18nText({ name: z.string().max(160), description: z.string().max(5000) }),
-  seo: i18nText({ title: z.string().max(70), description: z.string().max(170) }).default({}),
+  seo: i18nText({ title: z.string().max(70), description: z.string().max(160) }).default({}),
   tajer_id: z.string().max(80).nullable().default(null),
 });
 

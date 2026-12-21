@@ -86,7 +86,7 @@ export async function quoteShipping(db: Queryable, country: string, weightKg: nu
   const base = Number(z.base_rate);
   const perKg = Number(z.per_kg);
   const free = z.free_over != null && subtotal >= Number(z.free_over);
-  const cost = free ? 0 : Math.round((base + perKg * weightKg) * 100) / 100;
+  const cost = free ? 0 : Math.round(base + perKg * weightKg); // arrondi au dirham
   return { zone: z.name, cost, to_confirm: z.to_confirm, carrier: z.carrier, delay: z.delay };
 }
 

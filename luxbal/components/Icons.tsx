@@ -66,3 +66,37 @@ export const SocialIcon = ({ network, ...p }: P & { network: SocialNetwork }) =>
     <path d={socialPaths[network]} />
   </svg>
 );
+
+export const CartIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.6} {...p}>
+    <path d="M6 7h12l-1 13H7L6 7z" />
+    <path d="M9 7a3 3 0 0 1 6 0" />
+  </svg>
+);
+export const SearchIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.8} {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-4-4" />
+  </svg>
+);
+export const UserIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.6} {...p}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0 1 16 0" />
+  </svg>
+);
+export const MenuIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.8} {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+);
+export const CloseIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.8} {...p}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+);
+export const CheckIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={2} {...p}>
+    <path d="m5 12 5 5 9-10" />
+  </svg>
+);
