@@ -57,6 +57,11 @@ puis définir `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS=https://www.luxbal.com
 `ADMIN_PASSWORD` (et `SMTP_URL`, `MAIL_ADMIN`, `TAJER_*` si besoin). L'API peut aussi tourner sur Render / Railway
 avec `npm start`.
 
+Cocher les environnements **Production** et **Preview** pour chaque variable, puis redéployer : une variable ajoutée
+ne s'applique qu'aux déploiements suivants. S'il manque une variable obligatoire, toutes les routes répondent
+`503 {"error":"configuration","missing":["JWT_SECRET", …]}` (noms seulement, jamais les valeurs). Seul `public/`
+est servi en statique, le reste du dossier n'est pas publié.
+
 ## TAJER
 
 `src/services/tajer.ts` contient l'interface de synchronisation (correspondance SKU / `tajer_id`, journal `sync_logs`).
