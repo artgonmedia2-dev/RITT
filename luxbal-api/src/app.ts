@@ -5,7 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import { createDb, migrate, type Db } from "./db/index.ts";
 import { seed } from "./db/seed.ts";
 import { readUser } from "./lib/auth.ts";
-import { config } from "./lib/config.ts";
+import { config, missingProdConfig } from "./lib/config.ts";
 import { errorHandler, notFound } from "./lib/http.ts";
 import { accountRouter } from "./routes/account.ts";
 import { adminRouter } from "./routes/admin.ts";
@@ -56,6 +56,8 @@ let ready: Promise<{ db: Db; app: Express }> | null = null;
 /** Initialise la base (schéma + données de départ) une seule fois par processus. */
 export function init() {
   ready ??= (async () => {
+    const missing = missingProdConfig();
+    if (missing.length) throw new ConfigError(missing);
     const db = createDb({ url: config.databaseUrl, dataDir: config.dataDir });
     await migrate(db);
     await seed(db);
@@ -66,6 +68,30 @@ export function init() {
 
 /** Point d'entrée « serverless » (Vercel) : `export default` d'un handler. */
 export default async function handler(req: express.Request, res: express.Response) {
-  const { app } = await init();
+  let app: Express;
+  try {
+    ({ app } = await init());
+  } catch (err) {
+    ready = null; // nouvel essai à la prochaine requête
+    console.error("Initialisation de l'API impossible :", err);
+    res.statusCode = 503;
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.end(
+      JSON.stringify(
+        err instanceof ConfigError
+          ? { error: "configuration", missing: err.missing }
+          : { error: "initialisation", message: "Base de données injoignable ou schéma invalide." },
+      ),
+    );
+    return;
+  }
   app(req, res);
+}
+
+class ConfigError extends Error {
+  missing: string[];
+  constructor(missing: string[]) {
+    super(`Variables d'environnement manquantes : ${missing.join(", ")}`);
+    this.missing = missing;
+  }
 }

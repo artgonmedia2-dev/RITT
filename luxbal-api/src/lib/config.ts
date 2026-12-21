@@ -1,11 +1,16 @@
 const env = process.env;
 const isProd = env.NODE_ENV === "production";
 
-if (isProd && (!env.JWT_SECRET || env.JWT_SECRET === "change-me")) {
-  throw new Error("JWT_SECRET doit être défini en production.");
-}
-if (isProd && !env.DATABASE_URL && !env.ALLOW_PGLITE) {
-  throw new Error("DATABASE_URL (PostgreSQL) doit être défini en production.");
+/**
+ * Variables obligatoires en production, manquantes ou invalides.
+ * Ne renvoie que des noms de variables, jamais leurs valeurs.
+ */
+export function missingProdConfig(): string[] {
+  if (!isProd) return [];
+  const missing: string[] = [];
+  if (!env.JWT_SECRET || env.JWT_SECRET === "change-me") missing.push("JWT_SECRET");
+  if (!env.DATABASE_URL && !env.ALLOW_PGLITE) missing.push("DATABASE_URL");
+  return missing;
 }
 
 export const config = {
