@@ -28,7 +28,15 @@ export function buildApp(db: Db, opts: { rateLimit?: boolean } = {}): Express {
     app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
   }
 
-  app.get("/api/health", (_req, res) => void res.json({ ok: true, service: "luxbal-api" }));
+  app.get("/api/health", (_req, res) =>
+    void res.json({
+      ok: true,
+      service: "luxbal-api",
+      // Commit déployé (fourni par Vercel), utile pour vérifier quelle version répond.
+      version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
+      env: process.env.VERCEL_ENV ?? "local",
+    }),
+  );
 
   app.get("/media/:id", async (req, res) => {
     const { rows } = await db.query(`SELECT mime, data FROM media WHERE id = $1`, [Number(req.params.id) || 0]);
