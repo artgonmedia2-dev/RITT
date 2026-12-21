@@ -1,20 +1,36 @@
-# LUX BAL · Ofeir Legacy — site vitrine (Next.js 16)
+# LUX BAL · OFEIR LEGACY — site e-commerce (Next.js)
 
-Site de 2 pages construit à partir de la carte de visite de la marque :
+Site public trilingue (FR / EN / AR en RTL) et back-office, branchés sur l'API Express `../luxbal-api`.
 
-- `/` — Accueil : monogrammes LB | Ofeir, slogan « كل قطعة عندها حكاية », nos deux marques, nos services (gros, détail, import & export).
-- `/contact` — Téléphones (Marwan, Badr) avec WhatsApp, adresse, sites web, réseaux sociaux, formulaire qui ouvre WhatsApp, carte Google Maps.
-
-## Lancer
+## Démarrer en local
 
 ```bash
-cd luxbal
-npm install
-npm run dev
+# 1) API (base PostgreSQL embarquée, données de démonstration)
+cd ../luxbal-api && npm install && ADMIN_EMAIL=admin@luxbal.com ADMIN_PASSWORD=motdepasse-admin npm run dev
+# 2) Site
+cd ../luxbal && npm install && API_URL=http://localhost:4000 npm run dev   # http://localhost:3000
 ```
 
-## Où modifier
+Back-office : `http://localhost:3000/admin`.
 
-- Informations (téléphones, adresse, réseaux) : `lib/site.ts`
-- Couleurs de la marque : `app/globals.css` (`@theme`)
-- Logos : `public/brand/` (extraits de la carte ; à remplacer par les fichiers originaux haute définition si disponibles)
+## Variables d'environnement (projet Vercel « luxbal »)
+
+| Variable | Rôle |
+|---|---|
+| `API_URL` | URL publique de l'API Express (ex. `https://luxbal-api.vercel.app`) — `/api/*` et `/media/*` y sont réécrits |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.luxbal.com` (canoniques, hreflang, sitemap) |
+
+Si l'API est indisponible, le site reste en ligne : les pages affichent un message de repli et le contact WhatsApp.
+
+## Structure
+
+- `app/[lang]/…` : site public — accueil, rubriques (`homme`, `femme`, `enfant`, `chaussures-accessoires`, `seconde-main`, `neuf`,
+  `nouveautes`, `promotions`, `boutique`), `produit/[slug]`, `recherche`, `ofeir-legacy` (univers sombre, URL produit propres),
+  `vente-en-gros`, `export-distribution`, `a-propos`, `contact`, `journal`, `faq`, `infos/[slug]` (CGV, livraison…),
+  `panier`, `commande`, `commande/confirmation`, `suivi`, `compte`.
+- `app/admin/…` : back-office (rôles admin / catalogue / commandes / contenus).
+- `proxy.ts` : redirige `/` et les URL sans langue vers `/fr`, `/en` ou `/ar` (cookie puis `Accept-Language`).
+- `app/sitemap.ts`, `app/robots.ts`, JSON-LD (Organization, WebSite, Product, BreadcrumbList, Article, FAQPage), hreflang.
+- `public/demo/` : visuels de démonstration à remplacer par les vraies photos produits (téléversées depuis l'admin).
+
+Le build utilise webpack (`next build --webpack`) — voir `next.config.ts`.
