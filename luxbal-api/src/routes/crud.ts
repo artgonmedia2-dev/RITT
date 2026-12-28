@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { ZodObject, ZodRawShape } from "zod";
 import type { Db } from "../db/index.ts";
-import { notFound, parse } from "../lib/http.ts";
+import { notFound, parse, parsePartial } from "../lib/http.ts";
 import { numeric } from "../lib/util.ts";
 
 interface CrudOptions {
@@ -49,8 +49,8 @@ export function crud(db: Db, o: CrudOptions) {
   });
 
   r.patch("/:id", async (req, res) => {
-    const b = parse(o.schema.partial(), req.body) as Record<string, unknown>;
-    const keys = Object.keys(b).filter((k) => b[k] !== undefined).map(ident);
+    const b = parsePartial(o.schema, req.body) as Record<string, unknown>;
+    const keys = Object.keys(b).map(ident);
     if (!keys.length) {
       const { rows } = await db.query(`SELECT * FROM ${table} WHERE ${pk}::text = $1`, [req.params.id]);
       if (!rows[0]) throw notFound();

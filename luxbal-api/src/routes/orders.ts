@@ -1,12 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
-import type { Db } from "../db/index.ts";
+import type { Db, Queryable, Row } from "../db/index.ts";
 import { config } from "../lib/config.ts";
 import { HttpError, notFound, parse } from "../lib/http.ts";
 import { sendMail } from "../lib/mail.ts";
 import { LANGS, makeNumber, numeric, round2 } from "../lib/util.ts";
 import { orderSummary, waLink } from "../lib/whatsapp.ts";
-import { getSettings, quoteShipping, releaseExpired } from "../services/catalog.ts";
+import { getSettings, quoteShipping, releaseExpired, syncVariants } from "../services/catalog.ts";
+import { loadBuyer, loadPriceContext, priceTiers, publicPrice, resolvePrice } from "../services/pricing.ts";
+import { loadTaxonomy } from "../services/taxonomy.ts";
+import { isRetail, lineWeight, quantityError } from "../services/units.ts";
 
 const ORDER_NUMERIC = ["subtotal", "shipping", "total"];
 export const presentOrder = (o: Record<string, any>): Record<string, any> => numeric(o, ORDER_NUMERIC);
@@ -20,47 +23,101 @@ const customerSchema = z.object({
   country: z.string().trim().length(2).transform((s) => s.toUpperCase()),
 });
 
+const itemSchema = z.object({
+  product_id: z.number().int().positive(),
+  /** Pièces ou lots (entiers), ou kilogrammes (décimales admises). */
+  qty: z.number().positive().max(100_000).default(1),
+  size: z.string().max(20).optional(),
+  color: z.string().max(40).optional(),
+  variant_id: z.number().int().positive().optional(),
+});
+
 const checkoutSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   customer: customerSchema,
-  items: z
-    .array(z.object({ product_id: z.number().int().positive(), qty: z.number().int().min(1).max(50).default(1), size: z.string().max(20).optional() }))
-    .min(1)
-    .max(50),
+  items: z.array(itemSchema).min(1).max(50),
   display_currency: z.string().length(3).default("MAD"),
   note: z.string().max(1000).default(""),
   lang: z.enum(LANGS).default("fr"),
   accept_terms: z.literal(true),
 });
 
-const shippingQuoteSchema = z.object({
-  country: z.string().length(2),
-  items: z.array(z.object({ product_id: z.number().int().positive(), qty: z.number().int().min(1).default(1) })).min(1),
-});
+const cartItems = z.array(z.object({ product_id: z.number().int().positive(), qty: z.number().positive().max(100_000).default(1) })).max(60);
+const shippingQuoteSchema = z.object({ country: z.string().length(2), items: cartItems.min(1) });
 
-/** Charge les produits du panier et calcule sous-total et poids (sans verrou). */
-async function priceCart(db: Db, items: { product_id: number; qty: number }[]) {
-  const ids = items.map((i) => i.product_id);
-  const { rows } = await db.query(`SELECT * FROM products WHERE id = ANY($1::int[])`, [ids]);
+/** Plafond par article pour un achat public, afin d'éviter qu'un visiteur immobilise tout le stock. */
+const PUBLIC_MAX_QTY = 50;
+
+/** Quantité totale par produit : les paliers s'appliquent toutes tailles confondues. */
+function totals(items: { product_id: number; qty: number }[]) {
+  const m = new Map<number, number>();
+  for (const i of items) m.set(i.product_id, (m.get(i.product_id) ?? 0) + i.qty);
+  return m;
+}
+
+/** Contexte de prix de l'acheteur : le statut professionnel est relu en base, jamais dans le jeton. */
+async function pricing(q: Queryable, userId: number | undefined, products: Row[]) {
+  const [buyer, tx] = await Promise.all([loadBuyer(q, userId), loadTaxonomy(q)]);
+  return loadPriceContext(q, tx, buyer, products);
+}
+
+/** Sous-total et poids du panier au tarif de l'acheteur (sans verrou). */
+async function priceCart(db: Db, items: { product_id: number; qty: number }[], userId?: number) {
+  const { rows } = await db.query(`SELECT * FROM products WHERE id = ANY($1::int[])`, [items.map((i) => i.product_id)]);
   const byId = new Map(rows.map((p) => [p.id, p]));
+  const ctx = await pricing(db, userId, rows);
   let subtotal = 0;
   let weight = 0;
-  for (const it of items) {
-    const p = byId.get(it.product_id);
+  for (const [id, qty] of totals(items)) {
+    const p = byId.get(id);
     if (!p) continue;
-    const unit = p.promo_price != null && Number(p.promo_price) < Number(p.price) ? Number(p.promo_price) : Number(p.price);
-    subtotal += unit * it.qty;
-    weight += Number(p.weight_kg) * it.qty;
+    subtotal += round2((resolvePrice(ctx, p, qty).unit_price ?? 0) * qty);
+    weight += lineWeight(p, qty);
   }
-  return { subtotal: round2(subtotal), weight };
+  return { subtotal: round2(subtotal), weight: Math.round(weight * 1000) / 1000 };
 }
 
 export function ordersRouter(db: Db) {
   const r = Router();
 
+  /**
+   * Prix applicables au visiteur. Un visiteur ou un compte non validé ne reçoit que le prix public ;
+   * un professionnel validé reçoit son tarif et ses paliers.
+   */
+  r.post("/pricing", async (req, res) => {
+    const b = parse(z.object({ items: cartItems }), req.body);
+    res.setHeader("Cache-Control", "private, no-store");
+    const { rows } = await db.query(`SELECT * FROM products WHERE id = ANY($1::int[]) AND status NOT IN ('archived','draft')`, [b.items.map((i) => i.product_id)]);
+    const ctx = await pricing(db, req.user?.id, rows);
+    const byId = new Map(rows.map((p) => [p.id, p]));
+    res.json({
+      pro: !!ctx.buyer,
+      items: [...totals(b.items)].flatMap(([id, qty]) => {
+        const p = byId.get(id);
+        if (!p) return [];
+        const r = resolvePrice(ctx, p, qty);
+        return [
+          {
+            product_id: id,
+            qty,
+            unit_price: r.unit_price,
+            source: r.source,
+            public_price: publicPrice(p),
+            tiers: priceTiers(ctx, p),
+            sale_unit: p.sale_unit,
+            moq: Number(p.moq),
+            qty_step: Number(p.qty_step),
+            stock: p.status === "available" ? Number(p.quantity) : 0,
+            orderable: p.status === "available" && r.unit_price != null && (!!ctx.buyer || isRetail(p)),
+          },
+        ];
+      }),
+    });
+  });
+
   r.post("/shipping/quote", async (req, res) => {
     const b = parse(shippingQuoteSchema, req.body);
-    const { subtotal, weight } = await priceCart(db, b.items);
+    const { subtotal, weight } = await priceCart(db, b.items, req.user?.id);
     res.json({ subtotal, weight_kg: weight, ...(await quoteShipping(db, b.country, weight, subtotal)) });
   });
 
@@ -75,35 +132,64 @@ export function ordersRouter(db: Db) {
       const lines: any[] = [];
       let subtotal = 0;
       let weight = 0;
+      const wanted = totals(b.items);
       // Ordre déterministe des verrous pour éviter les interblocages
-      const sorted = [...b.items].sort((a, c) => a.product_id - c.product_id);
-      for (const it of sorted) {
-        const { rows } = await tx.query(`SELECT * FROM products WHERE id = $1 FOR UPDATE`, [it.product_id]);
-        const p = rows[0];
-        if (!p || p.status === "archived") throw new HttpError(409, `Article introuvable`, { product_id: it.product_id });
-        if (p.status !== "available" || p.quantity < it.qty) {
-          throw new HttpError(409, `« ${p.i18n?.fr?.name ?? p.sku} » n'est plus disponible`, { product_id: p.id, status: p.status });
+      const { rows: products } = await tx.query(`SELECT * FROM products WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, [[...wanted.keys()]]);
+      const byId = new Map(products.map((p) => [p.id, p]));
+      const ctx = await pricing(tx, req.user?.id, products);
+
+      for (const [id, qty] of wanted) {
+        const p = byId.get(id);
+        if (!p || p.status === "archived" || p.status === "draft") throw new HttpError(409, `Article introuvable`, { product_id: id });
+        const name = `« ${p.i18n?.fr?.name ?? p.sku} »`;
+        const why = (status: number, message: string) => new HttpError(status, `${name} : ${message}`, { product_id: id, status: p.status });
+        if (p.status !== "available" || Number(p.quantity) < qty) throw new HttpError(409, `${name} n'est plus disponible dans cette quantité`, { product_id: id, status: p.status });
+        if (!ctx.buyer && !isRetail(p)) throw why(403, "offre réservée aux comptes professionnels validés");
+        if (!ctx.buyer && qty > PUBLIC_MAX_QTY) throw why(400, `maximum ${PUBLIC_MAX_QTY} par commande, demandez un devis au-delà`);
+        const invalid = quantityError(p, qty);
+        if (invalid) throw why(400, invalid);
+        const { unit_price, source } = resolvePrice(ctx, p, qty);
+        if (unit_price == null) throw why(400, "prix sur devis");
+
+        const { rows: variants } = await tx.query(`SELECT * FROM product_variants WHERE product_id = $1 ORDER BY position, id FOR UPDATE`, [id]);
+        for (const it of b.items.filter((i) => i.product_id === id)) {
+          let variant: Row | undefined;
+          if (variants.length) {
+            variant = it.variant_id
+              ? variants.find((v) => v.id === it.variant_id)
+              : variants.find((v) => v.size === (it.size ?? "") && (!it.color || v.color === it.color) && Number(v.quantity) >= it.qty);
+            if (!variant) throw why(400, "choisissez une taille ou une couleur disponible");
+            if (Number(variant.quantity) < it.qty) throw why(409, `${[variant.size, variant.color].filter(Boolean).join(" ")} n'est plus disponible dans cette quantité`);
+            variant.quantity = Number(variant.quantity) - it.qty;
+            await tx.query(`UPDATE product_variants SET quantity = $2 WHERE id = $1`, [variant.id, variant.quantity]);
+          } else {
+            if (it.size && p.sizes.length && !p.sizes.includes(it.size)) throw new HttpError(400, `Taille indisponible pour ${p.sku}`);
+            if (it.color && p.colors.length && !p.colors.includes(it.color)) throw new HttpError(400, `Couleur indisponible pour ${p.sku}`);
+          }
+          if (p.sale_unit !== "kg" && !Number.isInteger(it.qty)) throw why(400, "la quantité doit être un nombre entier");
+          lines.push({
+            product_id: id,
+            variant_id: variant?.id ?? null,
+            sku: variant?.sku || p.sku,
+            slug: p.slug,
+            name: p.i18n?.[b.lang]?.name || p.i18n?.fr?.name || p.sku,
+            size: variant?.size || it.size || null,
+            color: variant?.color || it.color || null,
+            qty: it.qty,
+            unit: p.sale_unit,
+            unit_price,
+            price_source: source,
+            image: p.images?.[0] ?? null,
+          });
         }
-        if (it.size && p.sizes.length && !p.sizes.includes(it.size)) throw new HttpError(400, `Taille indisponible pour ${p.sku}`);
-        const left = p.quantity - it.qty;
         await tx.query(
-          `UPDATE products SET quantity = $2, status = CASE WHEN $2 <= 0 THEN 'reserved' ELSE status END,
-             reserved_until = CASE WHEN $2 <= 0 THEN $3::timestamptz ELSE reserved_until END, updated_at = now() WHERE id = $1`,
-          [p.id, left, reservedUntil.toISOString()],
+          `UPDATE products SET quantity = quantity - $2::numeric, status = CASE WHEN quantity - $2::numeric <= 0 THEN 'reserved' ELSE status END,
+             reserved_until = CASE WHEN quantity - $2::numeric <= 0 THEN $3::timestamptz ELSE reserved_until END, updated_at = now() WHERE id = $1`,
+          [id, qty, reservedUntil.toISOString()],
         );
-        const unit = p.promo_price != null && Number(p.promo_price) < Number(p.price) ? Number(p.promo_price) : Number(p.price);
-        subtotal += unit * it.qty;
-        weight += Number(p.weight_kg) * it.qty;
-        lines.push({
-          product_id: p.id,
-          sku: p.sku,
-          slug: p.slug,
-          name: p.i18n?.[b.lang]?.name || p.i18n?.fr?.name || p.sku,
-          size: it.size ?? null,
-          qty: it.qty,
-          unit_price: unit,
-          image: p.images?.[0] ?? null,
-        });
+        if (variants.length) await syncVariants(tx, id);
+        subtotal += round2(unit_price * qty);
+        weight += lineWeight(p, qty);
       }
       subtotal = round2(subtotal);
       const ship = await quoteShipping(tx, b.customer.country, weight, subtotal);
