@@ -74,7 +74,7 @@ describe("commande & réservation", () => {
     const body = { email: "client@test.local", customer, items: [{ product_id: p.id, qty: 1 }], accept_terms: true };
     const first = await request(app).post("/api/checkout").send(body);
     assert.equal(first.status, 201, JSON.stringify(first.body));
-    assert.match(first.body.order.number, /^LB-\d{8}-[0-9A-F]{4}$/);
+    assert.match(first.body.order.number, /^LB-\d{8}-[0-9A-F]{6}$/);
     assert.equal(first.body.order.payment_status, "pending");
     assert.match(first.body.whatsapp_url, /^https:\/\/wa\.me\//);
 
@@ -187,7 +187,7 @@ describe("comptes & rôles", () => {
     assert.equal(dup.status, 409);
     const t = reg.body.token;
     const orders = await request(app).get("/api/me/orders").set("Authorization", `Bearer ${t}`);
-    assert.ok(orders.body.length >= 1, "les commandes invité sont rattachées");
+    assert.deepEqual(orders.body, [], "l'e-mail seul ne donne pas accès aux commandes passées sans compte");
     const upd = await request(app).patch("/api/me").set("Authorization", `Bearer ${t}`).send({ phone: "0611111111" });
     assert.equal(upd.body.user.phone, "0611111111");
     assert.equal((await request(app).post("/api/auth/login").send({ email: "client@test.local", password: "faux" })).status, 401);

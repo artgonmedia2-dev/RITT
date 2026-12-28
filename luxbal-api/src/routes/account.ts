@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
-import { checkPassword, hashPassword, requireUser, signToken, type AuthUser } from "../lib/auth.ts";
+import { checkPassword, hashPassword, requireUser, signToken, type SessionUser } from "../lib/auth.ts";
 import { config } from "../lib/config.ts";
 import { HttpError, parse } from "../lib/http.ts";
 import { sendMail } from "../lib/mail.ts";
@@ -56,10 +56,10 @@ export function accountRouter(db: Db) {
       [b.email, await hashPassword(b.password), b.name, b.phone, b.company ? "pending" : "none", JSON.stringify(b.company ?? {})],
     );
     if (b.company) await notifyPro(rows[0], b.company);
-    // Rattache les commandes passées en invité avec cet e-mail
-    await db.query(`UPDATE orders SET user_id = $1 WHERE user_id IS NULL AND lower(email) = $2`, [rows[0].id, b.email]);
+    // Les commandes passées sans compte ne sont pas rattachées ici : rien ne prouve encore que l'e-mail
+    // appartient à cette personne. Elle les ajoute avec leur numéro (POST /me/orders/link).
     const u = rows[0];
-    res.status(201).json({ token: signToken(u as AuthUser), user: publicUser(u) });
+    res.status(201).json({ token: signToken(u as SessionUser), user: publicUser(u) });
   });
 
   r.post("/auth/login", async (req, res) => {
@@ -67,7 +67,7 @@ export function accountRouter(db: Db) {
     const { rows } = await db.query(`SELECT * FROM users WHERE email = $1`, [b.email]);
     const u = rows[0];
     if (!u || !(await checkPassword(b.password, u.password_hash))) throw new HttpError(401, "E-mail ou mot de passe incorrect");
-    res.json({ token: signToken(u as AuthUser), user: publicUser(await loadUser(u.id)) });
+    res.json({ token: signToken(u as SessionUser), user: publicUser(await loadUser(u.id)) });
   });
 
   r.post("/auth/forgot", async (req, res) => {
@@ -91,7 +91,9 @@ export function accountRouter(db: Db) {
   r.post("/auth/reset", async (req, res) => {
     const b = parse(z.object({ token: z.string().min(10), password }), req.body);
     const { rows } = await db.query(
-      `UPDATE users SET password_hash = $2, reset_token = NULL, reset_expires = NULL
+      // token_version : ferme les sessions déjà ouvertes, y compris celles d'une personne qui aurait
+      // créé le compte avec l'e-mail d'une autre
+      `UPDATE users SET password_hash = $2, reset_token = NULL, reset_expires = NULL, token_version = token_version + 1
        WHERE reset_token = $1 AND reset_expires > now() RETURNING id`,
       [b.token, await hashPassword(b.password)],
     );
@@ -174,15 +176,25 @@ export function accountRouter(db: Db) {
     res.json({ user: publicUser(await loadUser(upd.rows[0].id)) });
   });
 
+  const clientOrder = (o: Record<string, any>) => {
+    const { internal_notes: _n, ...pub } = presentOrder(o);
+    return pub;
+  };
+  // Uniquement les commandes liées au compte : l'e-mail d'un compte n'est pas vérifié
   r.get("/me/orders", requireUser, async (req, res) => {
+    const { rows } = await db.query(`SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC`, [req.user!.id]);
+    res.json(rows.map(clientOrder));
+  });
+  /** Ajoute au compte une commande passée sans compte : même preuve que le suivi (numéro + e-mail de la commande). */
+  r.post("/me/orders/link", requireUser, async (req, res) => {
+    const b = parse(z.object({ number: z.string().trim().min(4).max(40) }), req.body);
     const { rows } = await db.query(
-      `SELECT * FROM orders WHERE user_id = $1 OR lower(email) = $2 ORDER BY created_at DESC`,
-      [req.user!.id, req.user!.email.toLowerCase()],
+      `UPDATE orders SET user_id = $1 WHERE number = $2 AND lower(email) = $3 AND (user_id IS NULL OR user_id = $1) RETURNING *`,
+      [req.user!.id, b.number.toUpperCase(), req.user!.email.toLowerCase()],
     );
-    res.json(rows.map((o) => {
-      const { internal_notes: _n, ...pub } = presentOrder(o);
-      return pub;
-    }));
+    // Même réponse si la commande n'existe pas ou si elle est au nom d'un autre e-mail
+    if (!rows[0]) throw new HttpError(404, "Commande introuvable avec ce numéro et l'e-mail de votre compte");
+    res.json({ order: clientOrder(rows[0]) });
   });
 
   return r;

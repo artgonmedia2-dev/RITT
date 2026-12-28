@@ -380,6 +380,7 @@ async function classifyDemo(q: Queryable, fresh: boolean) {
 
 /** Version des données installées : à changer uniquement pour une nouvelle migration de données. */
 const DATA_VERSION = "2026-12-27";
+const GUEST_ORDERS_FIX = "guest_orders_detached";
 
 export async function seed(db: Db) {
   if ((await getState(db, "data")) !== DATA_VERSION) {
@@ -403,14 +404,25 @@ export async function seed(db: Db) {
     });
   }
 
+  // Une seule fois : les anciennes inscriptions rattachaient les commandes passées sans compte sur la seule
+  // foi de l'e-mail. On détache celles antérieures au compte ; le client les ajoute avec leur numéro.
+  if (!(await getState(db, GUEST_ORDERS_FIX))) {
+    await db.tx(async (q) => {
+      await q.query(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+      if (await getState(q, GUEST_ORDERS_FIX)) return;
+      await q.query(`UPDATE orders SET user_id = NULL FROM users u WHERE orders.user_id = u.id AND orders.created_at < u.created_at`);
+      await setState(q, GUEST_ORDERS_FIX, "2026-12-28");
+    });
+  }
+
   if (config.adminEmail && config.adminPassword) {
     const admins = await db.query(`SELECT 1 FROM users WHERE role = 'admin' LIMIT 1`);
     if (!admins.rows[0]) {
       // Le mot de passe est toujours remplacé : une inscription publique faite avant avec le même
-      // e-mail (non vérifié) ne doit pas donner un accès administrateur.
+      // e-mail (non vérifié) ne doit pas donner un accès administrateur, session déjà ouverte comprise.
       await db.query(
         `INSERT INTO users (email, password_hash, name, role) VALUES ($1,$2,'Administrateur','admin')
-         ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash, reset_token = NULL`,
+         ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash, reset_token = NULL, token_version = users.token_version + 1`,
         [config.adminEmail.toLowerCase(), await hashPassword(config.adminPassword)],
       );
     }
