@@ -64,7 +64,8 @@ export type Resolved = { type: "category"; category: CategoryPage } | { type: "r
 export async function resolvePath(lang: Lang, path: string): Promise<Resolved> {
   try {
     const res = await fetch(`${API_URL}/api/resolve${qs({ lang, path })}`, { next: { revalidate: 60 }, signal: AbortSignal.timeout(8000) });
-    if (res.status === 404) return { type: "notFound" };
+    // Une API plus ancienne que le site ignore cette route : ce n'est pas la page qui manque
+    if (res.status === 404) return ((await res.json()) as { error?: string }).error === "Route introuvable" ? { type: "down" } : { type: "notFound" };
     if (!res.ok) return { type: "down" };
     return (await res.json()) as Resolved;
   } catch {
