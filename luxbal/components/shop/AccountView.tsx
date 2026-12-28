@@ -7,52 +7,42 @@ import type { Dict } from "@/lib/dict";
 import { formatDate, formatMoney } from "@/lib/format";
 import { href, type Lang } from "@/lib/i18n";
 import type { Order } from "@/lib/types";
+import { useAccount } from "./ProProvider";
+import ProAccount, { CompanyFields, companyFrom } from "./ProAccount";
 
 const input = "w-full rounded-md border border-gold/40 bg-white px-3 py-2.5 text-sm";
-interface User {
-  id: number;
-  email: string;
-  name: string;
-  phone: string;
-}
 
 export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
   const a = t.account;
-  const [user, setUser] = useState<User | null>(null);
+  const { user, ready, refresh, logout } = useAccount();
   const [orders, setOrders] = useState<Order[]>([]);
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [msg, setMsg] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [company, setCompany] = useState(false);
 
-  const load = async () => {
-    if (!localStorage.getItem("luxbal_token")) return setLoading(false);
-    const me = await apiFetch("/api/me");
-    if (!me.ok) {
-      localStorage.removeItem("luxbal_token");
-      return setLoading(false);
-    }
-    setUser(me.data.user);
-    const o = await apiFetch("/api/me/orders");
-    if (o.ok) setOrders(o.data);
-    setLoading(false);
-  };
+  const userId = user?.id;
   useEffect(() => {
-    void load();
-  }, []);
+    if (!userId) return;
+    let cancel = false;
+    apiFetch<Order[]>("/api/me/orders").then((o) => !cancel && o.ok && setOrders(o.data));
+    return () => {
+      cancel = true;
+    };
+  }, [userId]);
 
   const auth = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setMsg("");
-    const f = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const f = Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>;
     if (mode === "forgot") {
       await apiFetch("/api/auth/forgot", { method: "POST", json: { email: f.email, lang } });
       return setMsg(a.resetSent);
     }
-    const r = await apiFetch(`/api/auth/${mode}`, { method: "POST", json: f });
+    const json = { email: f.email, password: f.password, ...(mode === "register" ? { name: f.name, phone: f.phone, ...(company ? { company: companyFrom(f) } : {}) } : {}) };
+    const r = await apiFetch(`/api/auth/${mode}`, { method: "POST", json });
     if (!r.ok) return setMsg(r.data?.error ?? t.common.error);
     localStorage.setItem("luxbal_token", r.data.token);
-    setLoading(true);
-    await load();
+    await refresh();
   };
 
   const save = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -62,10 +52,10 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
     if (f.new_password) Object.assign(body, { new_password: f.new_password, current_password: f.current_password });
     const r = await apiFetch("/api/me", { method: "PATCH", json: body });
     setMsg(r.ok ? a.saved : (r.data?.error ?? t.common.error));
-    if (r.ok) setUser(r.data.user);
+    if (r.ok) await refresh();
   };
 
-  if (loading) return <p className="py-16 text-center">{t.common.loading}</p>;
+  if (!ready) return <p className="py-16 text-center">{t.common.loading}</p>;
 
   if (!user)
     return (
@@ -81,6 +71,13 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
           {mode === "register" && <input name="name" required minLength={2} placeholder={a.name} className={input} autoComplete="name" />}
           <input name="email" type="email" required placeholder={a.email} className={input} autoComplete="email" />
           {mode === "register" && <input name="phone" type="tel" placeholder={a.phone} className={input} autoComplete="tel" />}
+          {mode === "register" && (
+            <label className="flex items-start gap-2 rounded-md bg-gold/10 p-3 text-sm">
+              <input type="checkbox" checked={company} onChange={(e) => setCompany(e.target.checked)} className="mt-1 accent-[#c9a24a]" />
+              {t.pro.iAmPro}
+            </label>
+          )}
+          {mode === "register" && company && <CompanyFields t={t} lang={lang} />}
           {mode !== "forgot" && (
             <input name="password" type="password" required minLength={mode === "register" ? 8 : 1} placeholder={`${a.password}${mode === "register" ? ` (${a.passwordHint})` : ""}`} className={input} autoComplete={mode === "register" ? "new-password" : "current-password"} />
           )}
@@ -97,7 +94,9 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
 
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
-      <section>
+      <section className="space-y-10">
+        <ProAccount user={user} lang={lang} t={t} onChange={refresh} />
+        <div>
         <h2 className="mb-4 font-display text-2xl font-bold">{a.myOrders}</h2>
         {orders.length === 0 ? (
           <p className="text-navy/60">{a.noOrders}</p>
@@ -119,6 +118,7 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
             ))}
           </ul>
         )}
+        </div>
       </section>
       <aside className="h-fit rounded-xl bg-ivory p-6 ring-1 ring-gold/25">
         <h2 className="font-display text-xl font-bold">
@@ -135,8 +135,8 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
         {msg && <p className="mt-3 text-sm">{msg}</p>}
         <button
           onClick={() => {
-            localStorage.removeItem("luxbal_token");
-            setUser(null);
+            logout();
+            setOrders([]);
           }}
           className="mt-5 text-xs underline"
         >

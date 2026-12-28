@@ -315,12 +315,15 @@ export function catalogRouter(db: Db) {
   r.get("/menu", async (req, res) => {
     const lang = langOf(req.query.lang);
     const [tx, collections] = await Promise.all([loadTaxonomy(db), listCollections(db, lang)]);
+    const departments = new Set(tx.departments());
     const node = (c: Category): Row => ({
       id: c.id,
       label: tr(c.name, lang) || c.slug,
       href: hrefOf(c),
       image: c.image,
       universe: c.rule.universe ?? "luxbal",
+      /** Rayon classique (Homme, Chaussures…) par opposition à une rubrique calculée (Promotions…). */
+      department: departments.has(c),
       children: tx.children(c.id).filter((k) => k.active && k.in_menu).map(node),
     });
     res.json({

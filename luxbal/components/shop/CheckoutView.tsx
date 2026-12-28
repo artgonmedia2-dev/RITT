@@ -7,21 +7,27 @@ import { apiFetch } from "@/lib/client";
 import { COUNTRIES, countryName } from "@/lib/countries";
 import type { Dict } from "@/lib/dict";
 import { href, type Lang } from "@/lib/i18n";
-import { useCart } from "./CartProvider";
+import { lineKey, useCart, type CartItem } from "./CartProvider";
+import { qtyText } from "./CartView";
 import { useCurrency } from "./CurrencyProvider";
 import Price from "./Price";
+import { useAccount } from "./ProProvider";
+import { useCartPricing } from "./useCartPricing";
+
+const orderLine = (i: CartItem) => ({ product_id: i.id, qty: i.qty, ...(i.size ? { size: i.size } : {}), ...(i.color ? { color: i.color } : {}), ...(i.variant_id ? { variant_id: i.variant_id } : {}) });
 
 const input = "w-full rounded-md border border-gold/40 bg-white px-3 py-2.5 text-sm focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/30";
 
 export default function CheckoutView({ lang, t }: { lang: Lang; t: Dict }) {
   const router = useRouter();
-  const { items, ready, subtotal, remove, clear } = useCart();
+  const { items, ready, remove, clear } = useCart();
+  const { user } = useAccount();
+  const { line, subtotal } = useCartPricing(items);
   const { code } = useCurrency();
   const [country, setCountry] = useState("MA");
   const [ship, setShip] = useState<{ cost: number; to_confirm: boolean; delay: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [prefill, setPrefill] = useState<{ email?: string; name?: string; phone?: string }>({});
   const c = t.checkout;
 
   useEffect(() => {
@@ -33,12 +39,7 @@ export default function CheckoutView({ lang, t }: { lang: Lang; t: Dict }) {
     return () => {
       cancel = true;
     };
-  }, [country, items]);
-
-  useEffect(() => {
-    if (!localStorage.getItem("luxbal_token")) return;
-    apiFetch("/api/me").then((r) => r.ok && setPrefill({ email: r.data.user.email, name: r.data.user.name, phone: r.data.user.phone }));
-  }, []);
+  }, [country, items, user]);
 
   if (ready && items.length === 0)
     return (
@@ -60,7 +61,7 @@ export default function CheckoutView({ lang, t }: { lang: Lang; t: Dict }) {
       json: {
         email: f.email,
         customer: { name: f.name, phone: f.phone, address: f.address, city: f.city, postal_code: f.postal_code, country },
-        items: items.map((i) => ({ product_id: i.id, qty: i.qty, ...(i.size ? { size: i.size } : {}) })),
+        items: items.map(orderLine),
         display_currency: code,
         note: f.note,
         lang,
@@ -76,11 +77,12 @@ export default function CheckoutView({ lang, t }: { lang: Lang; t: Dict }) {
     }
     if (r.status === 409 && r.data?.details?.product_id) {
       const gone = items.find((i) => i.id === r.data.details.product_id);
-      if (gone) remove(gone.id, gone.size);
+      for (const i of items) if (i.id === gone?.id) remove(lineKey(i));
       setError(`« ${gone?.name ?? ""} » ${t.cart.unavailable}`);
       return;
     }
-    setError(r.data?.details?.map((d: { path: string }) => d.path).join(", ") || r.data?.error || t.common.error);
+    const fields = Array.isArray(r.data?.details) ? r.data.details.map((d: { path: string }) => d.path).join(", ") : "";
+    setError(fields || r.data?.error || t.common.error);
   };
 
   const field = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -99,11 +101,11 @@ export default function CheckoutView({ lang, t }: { lang: Lang; t: Dict }) {
             {c.haveAccount}
           </Link>
         </p>
-        <fieldset key={prefill.email ?? "guest"} className="grid gap-4 sm:grid-cols-2">
+        <fieldset key={user?.id ?? "guest"} className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-3 font-display text-xl font-bold">{c.contact}</legend>
-          {field("email", c.email, { type: "email", required: true, autoComplete: "email", defaultValue: prefill.email })}
-          {field("phone", c.phone, { type: "tel", required: true, minLength: 6, autoComplete: "tel", dir: "ltr", defaultValue: prefill.phone })}
-          <div className="sm:col-span-2">{field("name", c.name, { required: true, minLength: 2, autoComplete: "name", defaultValue: prefill.name })}</div>
+          {field("email", c.email, { type: "email", required: true, autoComplete: "email", defaultValue: user?.email })}
+          {field("phone", c.phone, { type: "tel", required: true, minLength: 6, autoComplete: "tel", dir: "ltr", defaultValue: user?.phone })}
+          <div className="sm:col-span-2">{field("name", c.name, { required: true, minLength: 2, autoComplete: "name", defaultValue: user?.name })}</div>
         </fieldset>
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-3 font-display text-xl font-bold">{c.delivery}</legend>
@@ -135,12 +137,12 @@ export default function CheckoutView({ lang, t }: { lang: Lang; t: Dict }) {
         <h2 className="font-display text-xl font-bold">{c.summary}</h2>
         <ul className="divide-y divide-gold/15 text-sm">
           {items.map((i) => (
-            <li key={`${i.id}-${i.size}`} className="flex justify-between gap-3 py-2">
+            <li key={lineKey(i)} className="flex justify-between gap-3 py-2">
               <span>
                 {i.name}
-                {i.size ? ` (${i.size})` : ""} × {i.qty}
+                {i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join(", ")})` : ""} {qtyText(i, t, lang)}
               </span>
-              <Price amount={i.price * i.qty} lang={lang} size="sm" />
+              <Price amount={line(i)} lang={lang} size="sm" />
             </li>
           ))}
         </ul>

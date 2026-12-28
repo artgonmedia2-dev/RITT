@@ -6,30 +6,41 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Dict } from "@/lib/dict";
 import { LANGS, LANG_LABEL, href, type Lang } from "@/lib/i18n";
-import { CartIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "./Icons";
-import { useCart } from "./shop/CartProvider";
+import type { Menu } from "@/lib/types";
+import { CartIcon, CloseIcon, ListIcon, MenuIcon, SearchIcon, UserIcon } from "./Icons";
+import { MegaMenu, MobileMenu, type NavItem } from "./MainNav";
+import { useCart, useQuoteList } from "./shop/CartProvider";
+import { useAccount } from "./shop/ProProvider";
 import { useCurrency } from "./shop/CurrencyProvider";
 
-export default function Header({ lang, t, announcement }: { lang: Lang; t: Dict; announcement?: string }) {
+export default function Header({ lang, t, menu, announcement }: { lang: Lang; t: Dict; menu: Menu | null; announcement?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const { count, ready } = useCart();
+  const quote = useQuoteList();
   const { code, currencies, setCode } = useCurrency();
 
-  const nav = [
-    { href: "/nouveautes", label: t.nav.newArrivals },
-    { href: "/homme", label: t.nav.men },
-    { href: "/femme", label: t.nav.women },
-    { href: "/enfant", label: t.nav.kids },
-    { href: "/chaussures-accessoires", label: t.nav.shoesAcc },
-    { href: "/promotions", label: t.nav.promotions },
-    { href: "/ofeir-legacy", label: t.nav.ofeir, gold: true },
-    { href: "/vente-en-gros", label: t.nav.wholesale },
-    { href: "/export-distribution", label: t.nav.export },
+  const { user } = useAccount();
+
+  // Rubriques gérées dans l'administration ; repli minimal si l'API est injoignable
+  const fallback: [string, string][] = [
+    ["/nouveautes", t.nav.newArrivals],
+    ["/homme", t.nav.men],
+    ["/femme", t.nav.women],
+    ["/enfant", t.nav.kids],
+    ["/promotions", t.nav.promotions],
+    ["/ofeir-legacy", t.nav.ofeir],
+    ["/professionnels", t.footer.pro],
   ];
+  const items: NavItem[] = (menu?.items ?? fallback.map(([h, label], i) => ({ id: -i - 1, href: h, label, image: "", universe: "luxbal", department: false, children: [] }))).map((n) => ({
+    ...n,
+    gold: n.href === "/ofeir-legacy",
+  }));
+  const collections = menu?.collections ?? [];
   const secondary = [
+    { href: "/boutique", label: t.nav.shop },
     { href: "/seconde-main", label: t.nav.secondHand },
     { href: "/neuf", label: t.nav.new },
     { href: "/a-propos", label: t.nav.about },
@@ -113,8 +124,15 @@ export default function Header({ lang, t, announcement }: { lang: Lang; t: Dict;
               ))}
             </select>
           )}
-          <Link href={href(lang, "/compte")} className="rounded p-2 hover:text-gold-light" aria-label={t.nav.account}>
+          {quote.ready && quote.items.length > 0 && (
+            <Link href={href(lang, "/demande-devis")} className="relative rounded p-2 hover:text-gold-light" aria-label={`${t.menu.quoteList} (${quote.items.length})`} title={t.menu.quoteList}>
+              <ListIcon />
+              <span className="absolute -end-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-ivory px-1 text-[10px] font-bold text-navy">{quote.items.length}</span>
+            </Link>
+          )}
+          <Link href={href(lang, "/compte")} className="relative rounded p-2 hover:text-gold-light" aria-label={t.nav.account} title={user?.pro_status === "approved" ? t.pro.badge : undefined}>
             <UserIcon />
+            {user?.pro_status === "approved" && <span className="bg-gold-gradient absolute -bottom-0.5 start-1/2 -translate-x-1/2 rounded px-1 text-[8px] font-bold uppercase leading-3 text-navy rtl:translate-x-1/2">Pro</span>}
           </Link>
           <Link href={href(lang, "/panier")} className="relative rounded p-2 hover:text-gold-light" aria-label={`${t.nav.cart} (${count})`}>
             <CartIcon />
@@ -127,23 +145,10 @@ export default function Header({ lang, t, announcement }: { lang: Lang; t: Dict;
         </div>
       </div>
 
-      <nav className="hidden border-t border-gold/15 lg:block" aria-label="Principale">
-        <ul className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-6 px-6 py-2 text-[13px] font-medium">
-          {nav.map((n) => (
-            <li key={n.href}>
-              <Link
-                href={href(lang, n.href)}
-                className={`relative py-1 transition-colors hover:text-gold-light ${n.gold ? "text-gold-light" : ""} ${isActive(n.href) ? "text-gold-light after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-gold" : ""}`}
-              >
-                {n.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <MegaMenu lang={lang} t={t} items={items} collections={collections} isActive={isActive} />
 
       {open && (
-        <nav className="max-h-[75vh] overflow-y-auto border-t border-gold/20 lg:hidden" aria-label="Mobile">
+        <nav className="max-h-[calc(100dvh-7rem)] overflow-y-auto border-t border-gold/20 lg:hidden" aria-label="Mobile">
           <form onSubmit={submitSearch} className="px-4 pt-3 md:hidden" role="search">
             <input
               value={q}
@@ -153,8 +158,11 @@ export default function Header({ lang, t, announcement }: { lang: Lang; t: Dict;
               className="w-full rounded-full border border-gold/30 bg-white/5 px-4 py-2 text-sm placeholder:text-ivory/40"
             />
           </form>
-          <ul className="grid grid-cols-2 gap-1 px-4 py-3 text-sm">
-            {[...nav, ...secondary].map((n) => (
+          <div className="px-5 py-2">
+            <MobileMenu lang={lang} t={t} items={items} collections={collections} onNavigate={() => setOpen(false)} />
+          </div>
+          <ul className="grid grid-cols-2 gap-x-2 px-2 pb-3 text-[13px] text-ivory/70">
+            {secondary.map((n) => (
               <li key={n.href}>
                 <Link href={href(lang, n.href)} onClick={() => setOpen(false)} className="block rounded px-3 py-2 hover:bg-white/5 hover:text-gold-light">
                   {n.label}

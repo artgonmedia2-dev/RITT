@@ -3,12 +3,12 @@ import Link from "next/link";
 import { contactInfo } from "@/lib/contact";
 import type { Dict } from "@/lib/dict";
 import { href, type Lang } from "@/lib/i18n";
-import type { Settings } from "@/lib/types";
+import type { Menu, Settings } from "@/lib/types";
 import { site } from "@/lib/site";
 import { PhoneIcon, PinIcon, SocialIcon, WhatsAppIcon } from "./Icons";
 import Newsletter from "./Newsletter";
 
-export default function Footer({ lang, t, settings }: { lang: Lang; t: Dict; settings: Settings | null }) {
+export default function Footer({ lang, t, menu, settings }: { lang: Lang; t: Dict; menu: Menu | null; settings: Settings | null }) {
   const c = contactInfo(settings, lang);
   const col = (title: string, links: [string, string][]) => (
     <div>
@@ -24,6 +24,17 @@ export default function Footer({ lang, t, settings }: { lang: Lang; t: Dict; set
       </ul>
     </div>
   );
+  // Rubriques du menu, sans les offres professionnelles qui ont leur propre colonne
+  const shop: [string, string][] = menu
+    ? [...menu.items.filter((n) => n.href !== "/professionnels").map((n): [string, string] => [n.href, n.label]), ...menu.collections.map((n): [string, string] => [n.href, n.label])]
+    : [
+        ["/nouveautes", t.nav.newArrivals],
+        ["/homme", t.nav.men],
+        ["/femme", t.nav.women],
+        ["/enfant", t.nav.kids],
+        ["/promotions", t.nav.promotions],
+        ["/ofeir-legacy", t.nav.ofeir],
+      ];
   return (
     <footer className="bg-ink text-ivory">
       <div className="border-b border-gold/15">
@@ -68,18 +79,13 @@ export default function Footer({ lang, t, settings }: { lang: Lang; t: Dict; set
             ))}
           </div>
         </div>
-        {col(t.footer.shop, [
-          ["/nouveautes", t.nav.newArrivals],
-          ["/homme", t.nav.men],
-          ["/femme", t.nav.women],
-          ["/enfant", t.nav.kids],
-          ["/chaussures-accessoires", t.nav.shoesAcc],
-          ["/promotions", t.nav.promotions],
-          ["/ofeir-legacy", t.nav.ofeir],
-        ])}
+        {col(t.footer.shop, shop)}
         {col(t.footer.pro, [
+          ["/professionnels", t.pro.offers],
           ["/vente-en-gros", t.nav.wholesale],
           ["/export-distribution", t.nav.export],
+          ["/demande-devis", t.menu.quoteList],
+          ["/compte", t.pro.openAccount],
           ["/a-propos", t.nav.about],
           ["/journal", t.nav.journal],
           ["/contact", t.nav.contact],
