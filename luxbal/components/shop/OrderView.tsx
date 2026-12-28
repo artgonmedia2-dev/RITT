@@ -40,6 +40,8 @@ export default function OrderView({ lang, t, order: initial, bank, whatsapp, fre
     [c.swift, bank.swift],
     [c.reference, order.number],
   ];
+  // L'API ne renvoie aucune coordonnée tant que le RIB et l'IBAN sont vides dans Paramètres
+  const hasBank = Boolean(bank.rib || bank.iban);
   const awaiting = order.payment_status === "pending" && order.status !== "cancelled";
 
   return (
@@ -75,14 +77,23 @@ export default function OrderView({ lang, t, order: initial, bank, whatsapp, fre
       {awaiting && (
         <div className="rounded-xl border-2 border-gold bg-white p-6">
           <h2 className="font-display text-2xl font-bold">{c.bankTitle}</h2>
+          {!hasBank && (
+            <div className="mt-3 rounded-lg bg-gold/10 p-4">
+              <p className="font-semibold">{c.bankLater}</p>
+              <p className="mt-1 text-sm text-navy/70">{c.bankLaterHint}</p>
+              <a href={waLink(whatsapp, `${summary}\n\n${c.bankAskMessage}`)} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-semibold text-white">
+                <WhatsAppIcon width={18} height={18} /> {c.bankAsk}
+              </a>
+            </div>
+          )}
           <dl className="mt-4 divide-y divide-gold/15 text-sm">
             {bankRows.filter(([, v]) => v).map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[140px_1fr] gap-3 py-2">
+              <div key={k} className="grid grid-cols-[96px_1fr] gap-3 py-2 sm:grid-cols-[140px_1fr]">
                 <dt className="text-navy/60">{k}</dt>
                 <dd className="select-all break-all font-mono font-semibold">{v}</dd>
               </div>
             ))}
-            <div className="grid grid-cols-[140px_1fr] gap-3 py-2">
+            <div className="grid grid-cols-[96px_1fr] gap-3 py-2 sm:grid-cols-[140px_1fr]">
               <dt className="text-navy/60">{t.cart.total}</dt>
               <dd className="font-semibold">{formatMoney(order.total, "MAD", lang)}{order.shipping_to_confirm && <span className="block text-xs font-normal text-gold-deep">{c.shippingToConfirm}</span>}</dd>
             </div>
@@ -101,9 +112,11 @@ export default function OrderView({ lang, t, order: initial, bank, whatsapp, fre
       )}
       {msg && <p className="rounded bg-ivory p-3 text-sm">{msg}</p>}
 
-      <a href={waLink(whatsapp, summary)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-semibold text-white">
-        <WhatsAppIcon width={18} height={18} /> {c.whatsappConfirm}
-      </a>
+      {(hasBank || !awaiting) && (
+        <a href={waLink(whatsapp, summary)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-semibold text-white">
+          <WhatsAppIcon width={18} height={18} /> {c.whatsappConfirm}
+        </a>
+      )}
 
       <ul className="divide-y divide-gold/15 rounded-xl bg-ivory px-6 ring-1 ring-gold/25">
         {order.items.map((i) => (

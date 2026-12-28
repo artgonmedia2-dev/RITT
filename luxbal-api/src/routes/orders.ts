@@ -6,7 +6,7 @@ import { HttpError, notFound, parse } from "../lib/http.ts";
 import { sendMail } from "../lib/mail.ts";
 import { LANGS, makeNumber, numeric, round2 } from "../lib/util.ts";
 import { orderSummary, waLink } from "../lib/whatsapp.ts";
-import { getSettings, quoteShipping, releaseExpired, syncVariants } from "../services/catalog.ts";
+import { getSettings, quoteShipping, releaseExpired, syncVariants, publicBank } from "../services/catalog.ts";
 import { loadBuyer, loadPriceContext, priceTiers, publicPrice, resolvePrice } from "../services/pricing.ts";
 import { loadTaxonomy } from "../services/taxonomy.ts";
 import { isRetail, lineWeight, quantityError } from "../services/units.ts";
@@ -220,17 +220,22 @@ export function ordersRouter(db: Db) {
       return presentOrder(rows[0]);
     });
 
-    const bank = settings.bank ?? {};
+    const bank = publicBank(settings.bank);
+    const hasBank = Object.keys(bank).length > 0;
     const wa = settings.contact?.whatsapp ?? "212663616228";
     await sendMail(
       order.email,
       `LUX BAL — Commande ${order.number} reçue`,
       `Merci pour votre commande ${order.number}.\nTotal : ${order.total} MAD${order.shipping_to_confirm ? " (frais de livraison à confirmer)" : ""}.\n\n` +
-        `Paiement par virement bancaire :\nTitulaire : ${bank.holder ?? ""}\nBanque : ${bank.bank ?? ""}\nRIB : ${bank.rib ?? ""}\nIBAN : ${bank.iban ?? ""}\nSWIFT : ${bank.swift ?? ""}\n` +
+        `Paiement par virement bancaire :\n${
+          hasBank
+            ? [["Titulaire", bank.holder], ["Banque", bank.bank], ["RIB", bank.rib], ["IBAN", bank.iban], ["SWIFT", bank.swift]].filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join("\n")
+            : `Nos coordonnées bancaires vous seront envoyées sur WhatsApp. Pour les recevoir plus vite, écrivez-nous : https://wa.me/${wa}`
+        }\n` +
         `Référence à indiquer : ${order.number}\n\nVos pièces sont réservées jusqu'au ${reservedUntil.toLocaleString("fr-FR")}.\n` +
         `Suivi : ${config.siteUrl}/fr/suivi?number=${order.number}`,
     );
-    await sendMail(config.mailAdmin, `Nouvelle commande ${order.number}`, `${order.total} MAD — ${order.email}`);
+    await sendMail(config.mailAdmin, `Nouvelle commande ${order.number}`, `${order.total} MAD — ${order.email}${hasBank ? "" : `\n\nÀ faire : envoyer vos coordonnées bancaires au client sur WhatsApp (${order.customer.phone}). Le RIB n'est pas rempli dans Paramètres.`}`);
     res.status(201).json({
       order,
       bank,
@@ -245,7 +250,7 @@ export function ordersRouter(db: Db) {
     if (!rows[0]) throw notFound("Commande");
     const { internal_notes: _n, ...pub } = presentOrder(rows[0]);
     const settings = await getSettings(db);
-    res.json({ order: pub, bank: settings.bank ?? {} });
+    res.json({ order: pub, bank: publicBank(settings.bank) });
   });
 
   /** Le client signale avoir effectué le virement (paiement « à vérifier »). */

@@ -135,3 +135,13 @@ export async function getSettings(db: Queryable): Promise<Record<string, any>> {
   const { rows } = await db.query(`SELECT key, value FROM settings`);
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
+
+/**
+ * Coordonnées bancaires montrables au client. Vide tant que ni le RIB ni l'IBAN n'est rempli :
+ * le site annonce alors un envoi par WhatsApp, au lieu d'afficher les valeurs « À compléter » de départ.
+ */
+export function publicBank(bank: Record<string, unknown> | undefined): Record<string, string> {
+  const filled = Object.entries(bank ?? {}).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== "" && !/^à compléter/i.test(e[1].trim()));
+  const b = Object.fromEntries(filled);
+  return /\d/.test(b.rib ?? "") || /\d/.test(b.iban ?? "") ? b : {};
+}
