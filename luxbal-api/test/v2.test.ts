@@ -262,6 +262,10 @@ describe("prix personnalisés", () => {
     assert.deepEqual([grp.source, grp.unit_price], ["group", Math.round(jean.price * 0.8 * 100) / 100]);
 
     // Contrat : prioritaire sur le groupe, même s'il est plus cher
+    assert.equal((await get("/api/admin/pricing-targets?q=OL-")).status, 401);
+    const targets = (await get(`/api/admin/pricing-targets?q=${jean.sku}`, admin)).body;
+    assert.deepEqual(targets.products.map((p: any) => p.id), [jean.id]);
+    assert.ok(targets.categories.some((c: any) => c.label === "Homme › Chemises"));
     const rule = await post("/api/admin/price-rules", { user_id: pro.id, product_id: jean.id, price: Math.round(jean.price * 0.9) }, admin);
     assert.equal(rule.status, 201, JSON.stringify(rule.body));
     assert.equal((await price(jean.id, 1, pro.h)).source, "contract");

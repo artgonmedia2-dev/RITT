@@ -32,17 +32,25 @@ Le premier administrateur est créé à partir de `ADMIN_EMAIL` / `ADMIN_PASSWOR
 ## Points d'entrée principaux
 
 Public : `GET /api/products` (filtres `universe, category, gender, condition, grade, brand, size, color, min_price,
-max_price, promo, new_days, featured, q, sort=new|price_asc|price_desc|relevance, page, per_page, lang`) ·
-`GET /api/products/:slug` · `GET /api/categories` · `POST /api/shipping/quote` · `POST /api/checkout` ·
+max_price, season, collection, channel, sale_unit, origin, availability, promo, new_days, featured, q, sort=new|price_asc|price_desc|relevance, page, per_page, lang`) ·
+`GET /api/products/:slug` · `GET /api/categories` · `GET /api/menu` · `GET /api/collections` · `GET /api/resolve?path=` · `POST /api/shipping/quote` · `POST /api/checkout` ·
 `GET /api/orders/track?number=&email=` · `POST /api/orders/:number/payment-sent` · `POST /api/quotes` ·
 `GET /api/pages/:slug` · `GET /api/posts[/:slug]` · `GET /api/faqs` · `GET /api/banners` · `GET /api/currencies?country=` ·
 `GET /api/shipping-zones` · `GET /api/settings` · `POST /api/newsletter` · `GET /api/sitemap` · `GET /media/:id`.
 
-Compte : `POST /api/auth/register|login|forgot|reset` · `GET|PATCH /api/me` · `GET /api/me/orders`.
+Compte : `POST /api/auth/register|login|forgot|reset` · `GET|PATCH /api/me` · `GET /api/me/orders` · `POST /api/me/pro`
+(demande de compte professionnel) · `GET /api/me/quotes` · `POST /api/me/quotes/:id/answer` · `POST /api/pricing` (tarifs du client connecté).
 
-Administration (`Authorization: Bearer …`) : `/api/admin/stats`, `/products`, `/categories`, `/media`, `/orders`,
+Administration (`Authorization: Bearer …`) : `/api/admin/stats`, `/products` (et `/products/bulk`), `/categories`, `/collections`, `/attributes`, `/views`,
+`/customers`, `/customer-groups`, `/price-rules`, `/pricing-priority`, `/media`, `/orders`,
 `/quotes`, `/pages`, `/banners`, `/posts`, `/faqs`, `/shipping-zones`, `/currencies`, `/settings/:key`, `/users`,
 `/newsletter`, `/tajer`, `/tajer/sync`.
+
+## Prix professionnels
+
+Le prix d'un client validé suit l'ordre du réglage `pricing_priority` (par défaut contrat → groupe → volume), puis le prix public,
+sinon « sur devis » (`src/services/pricing.ts`). Le serveur recalcule ce prix à la commande. Les réponses publiques ne contiennent
+ni prix professionnel, ni prix export, ni règle de tarif.
 
 ## Réservation & double vente
 

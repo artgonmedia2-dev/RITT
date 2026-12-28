@@ -81,7 +81,7 @@ export default function QuoteForm({ t, lang, kind, minKg, items, onDone }: { t: 
       {pro && field(q.company, <input name="company" className={input} autoComplete="organization" defaultValue={user?.company?.name} />)}
       {field(q.phone, <input name="phone" required minLength={6} type="tel" className={input} autoComplete="tel" dir="ltr" defaultValue={user?.phone} />, true)}
       {field(q.email, <input name="email" type="email" className={input} autoComplete="email" defaultValue={user?.email} />)}
-      {field(q.country, <input name="country" className={input} autoComplete="country-name" defaultValue={user?.company?.country || (kind === "wholesale" ? countryName("MA", lang) : "")} />)}
+      {field(q.country, <input key={kind} name="country" className={input} autoComplete="country-name" defaultValue={user?.company?.country || (kind === "wholesale" ? countryName("MA", lang) : "")} />)}
       {field(q.city, <input name="city" className={input} autoComplete="address-level2" defaultValue={user?.company?.city} />)}
       {isExport &&
         field(
