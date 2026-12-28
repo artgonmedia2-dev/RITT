@@ -89,6 +89,8 @@ const fr = {
     profile: "Mon profil", noOrders: "Aucune commande pour le moment.", save: "Enregistrer", saved: "Enregistré ✓",
     newPassword: "Nouveau mot de passe", currentPassword: "Mot de passe actuel", hello: "Bonjour", passwordHint: "8 caractères minimum",
     noAccount: "Pas encore de compte ?", already: "Déjà un compte ?",
+    linkTitle: "Une commande passée sans compte ?", linkIntro: "Ajoutez-la avec son numéro, affiché à la fin de la commande. Elle doit avoir été passée avec l'e-mail de ce compte.",
+    linkButton: "Ajouter", linkDone: "Commande ajoutée ✓", linkNotFound: "Aucune commande avec ce numéro et l'e-mail de votre compte.",
   },
   track: {
     title: "Suivre ma commande", intro: "Saisissez votre numéro de commande et l'e-mail utilisé lors de l'achat.",
@@ -275,6 +277,8 @@ const en: Dict = {
     resetDone: "Password changed. You can sign in.", myOrders: "My orders", profile: "My profile", noOrders: "No orders yet.", save: "Save",
     saved: "Saved ✓", newPassword: "New password", currentPassword: "Current password", hello: "Hello", passwordHint: "At least 8 characters",
     noAccount: "No account yet?", already: "Already have an account?",
+    linkTitle: "Ordered without an account?", linkIntro: "Add the order with its number, shown at the end of checkout. It must have been placed with this account's email.",
+    linkButton: "Add", linkDone: "Order added ✓", linkNotFound: "No order with this number and your account's email.",
   },
   track: {
     title: "Track my order", intro: "Enter your order number and the email used at checkout.", number: "Order number", find: "Search",
@@ -452,6 +456,8 @@ const ar: Dict = {
     resetTitle: "كلمة مرور جديدة", resetDone: "تم تغيير كلمة المرور. يمكنك تسجيل الدخول.", myOrders: "طلباتي", profile: "ملفي",
     noOrders: "لا توجد طلبات بعد.", save: "حفظ", saved: "تم الحفظ ✓", newPassword: "كلمة مرور جديدة", currentPassword: "كلمة المرور الحالية",
     hello: "مرحباً", passwordHint: "8 أحرف على الأقل", noAccount: "ليس لديك حساب؟", already: "لديك حساب؟",
+    linkTitle: "هل طلبت بدون حساب؟", linkIntro: "أضف الطلب برقمه الظاهر في نهاية عملية الشراء. يجب أن يكون قد تم بالبريد الإلكتروني لهذا الحساب.",
+    linkButton: "إضافة", linkDone: "تمت إضافة الطلب ✓", linkNotFound: "لا يوجد طلب بهذا الرقم وبالبريد الإلكتروني لحسابك.",
   },
   track: {
     title: "تتبع طلبي", intro: "أدخل رقم الطلب والبريد الإلكتروني المستعمل عند الشراء.", number: "رقم الطلب", find: "بحث",

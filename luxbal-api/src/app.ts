@@ -20,11 +20,11 @@ export function buildApp(db: Db, opts: { rateLimit?: boolean } = {}): Express {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(cors({ origin: config.corsOrigins, credentials: false }));
   app.use(express.json({ limit: "1mb", strict: false }));
-  app.use(readUser);
+  app.use(readUser(db));
 
   if (opts.rateLimit !== false) {
     const strict = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
-    app.use(["/api/auth", "/api/quotes", "/api/checkout", "/api/newsletter", "/api/orders/track"], strict);
+    app.use(["/api/auth", "/api/quotes", "/api/checkout", "/api/newsletter", "/api/orders", "/api/me/orders/link"], strict);
     app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
   }
 

@@ -22,6 +22,7 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
   const [mode, setMode] = useState<"login" | "register" | "forgot">(asPro ? "register" : "login");
   const [msg, setMsg] = useState("");
   const [company, setCompany] = useState(asPro);
+  const [linkMsg, setLinkMsg] = useState("");
 
   const userId = user?.id;
   useEffect(() => {
@@ -56,6 +57,19 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
     const r = await apiFetch("/api/me", { method: "PATCH", json: body });
     setMsg(r.ok ? a.saved : (r.data?.error ?? t.common.error));
     if (r.ok) await refresh();
+  };
+
+  // L'e-mail d'un compte n'est pas vérifié : le numéro prouve que la commande est bien au client
+  const linkOrder = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setLinkMsg("");
+    const r = await apiFetch("/api/me/orders/link", { method: "POST", json: { number: String(new FormData(form).get("number")) } });
+    if (!r.ok) return setLinkMsg(r.status === 404 ? a.linkNotFound : t.common.error);
+    form.reset();
+    setLinkMsg(a.linkDone);
+    const list = await apiFetch<Order[]>("/api/me/orders");
+    if (list.ok) setOrders(list.data);
   };
 
   if (!ready) return <p className="py-16 text-center">{t.common.loading}</p>;
@@ -121,6 +135,15 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
             ))}
           </ul>
         )}
+        <form onSubmit={linkOrder} className="mt-5 rounded-xl border border-gold/30 p-5">
+          <h3 className="font-semibold">{a.linkTitle}</h3>
+          <p className="mt-1 text-sm text-navy/70">{a.linkIntro}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input name="number" required minLength={4} maxLength={40} placeholder="LB-20260101-ABC123" aria-label={t.track.number} dir="ltr" autoComplete="off" className="min-w-0 flex-1 basis-52 rounded-md border border-gold/40 bg-white px-3 py-2.5 font-mono text-sm uppercase placeholder:normal-case" />
+            <button className="rounded-full bg-navy px-6 py-2.5 text-xs font-bold uppercase text-ivory">{a.linkButton}</button>
+          </div>
+          <p role="status" className="mt-2 text-sm empty:hidden">{linkMsg}</p>
+        </form>
         </div>
       </section>
       <aside className="h-fit rounded-xl bg-ivory p-6 ring-1 ring-gold/25">
@@ -140,6 +163,7 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
           onClick={() => {
             logout();
             setOrders([]);
+            setLinkMsg("");
           }}
           className="mt-5 text-xs underline"
         >

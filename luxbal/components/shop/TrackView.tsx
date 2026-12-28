@@ -43,7 +43,7 @@ export default function TrackView({ lang, t, whatsapp, fresh = false }: { lang: 
       className="mx-auto max-w-md space-y-4 rounded-xl bg-ivory p-6 ring-1 ring-gold/25"
     >
       <p className="text-sm text-navy/70">{t.track.intro}</p>
-      <input value={number} onChange={(e) => setNumber(e.target.value)} required placeholder="LB-20260101-ABCD" aria-label={t.track.number} className="w-full rounded-md border border-gold/40 px-3 py-2.5 font-mono text-sm uppercase" />
+      <input value={number} onChange={(e) => setNumber(e.target.value)} required placeholder="LB-20260101-ABC123" aria-label={t.track.number} className="w-full rounded-md border border-gold/40 px-3 py-2.5 font-mono text-sm uppercase" />
       <input value={email} onChange={(e) => setEmail(e.target.value)} required type="email" placeholder={t.checkout.email} aria-label={t.checkout.email} className="w-full rounded-md border border-gold/40 px-3 py-2.5 text-sm" />
       <button className="bg-gold-gradient w-full rounded-full py-3 text-sm font-bold uppercase text-navy">{state === "loading" ? t.common.loading : t.track.find}</button>
       {state === "notfound" && <p className="text-sm text-red-700">{t.track.notFound}</p>}

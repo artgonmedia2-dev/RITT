@@ -13,10 +13,10 @@ export function slugify(s: string) {
     .slice(0, 80);
 }
 
-/** Numéro lisible : PREFIX-AAAAMMJJ-XXXX */
+/** Numéro lisible : PREFIX-AAAAMMJJ-XXXXXX. Il sert de preuve pour retrouver une commande : il ne doit pas se deviner. */
 export function makeNumber(prefix: string, d = new Date()) {
   const date = d.toISOString().slice(0, 10).replace(/-/g, "");
-  const rand = randomBytes(3).toString("hex").toUpperCase().slice(0, 4);
+  const rand = randomBytes(3).toString("hex").toUpperCase();
   return `${prefix}-${date}-${rand}`;
 }
 

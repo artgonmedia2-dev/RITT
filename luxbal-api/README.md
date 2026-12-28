@@ -38,7 +38,7 @@ max_price, season, collection, channel, sale_unit, origin, availability, promo, 
 `GET /api/pages/:slug` · `GET /api/posts[/:slug]` · `GET /api/faqs` · `GET /api/banners` · `GET /api/currencies?country=` ·
 `GET /api/shipping-zones` · `GET /api/settings` · `POST /api/newsletter` · `GET /api/sitemap` · `GET /media/:id`.
 
-Compte : `POST /api/auth/register|login|forgot|reset` · `GET|PATCH /api/me` · `GET /api/me/orders` · `POST /api/me/pro`
+Compte : `POST /api/auth/register|login|forgot|reset` · `GET|PATCH /api/me` · `GET /api/me/orders` · `POST /api/me/orders/link` · `POST /api/me/pro`
 (demande de compte professionnel) · `GET /api/me/quotes` · `POST /api/me/quotes/:id/answer` · `POST /api/pricing` (tarifs du client connecté).
 
 Administration (`Authorization: Bearer …`) : `/api/admin/stats`, `/products` (et `/products/bulk`), `/categories`, `/collections`, `/attributes`, `/views`,
@@ -51,6 +51,12 @@ Administration (`Authorization: Bearer …`) : `/api/admin/stats`, `/products` (
 Le prix d'un client validé suit l'ordre du réglage `pricing_priority` (par défaut contrat → groupe → volume), puis le prix public,
 sinon « sur devis » (`src/services/pricing.ts`). Le serveur recalcule ce prix à la commande. Les réponses publiques ne contiennent
 ni prix professionnel, ni prix export, ni règle de tarif.
+
+## Comptes et commandes passées sans compte
+
+L'e-mail d'un compte n'est pas vérifié : il ne donne donc accès à rien. `GET /api/me/orders` ne renvoie que les commandes liées
+au compte ; une commande passée sans compte s'ajoute avec son numéro (`POST /api/me/orders/link`, e-mail identique exigé).
+Réinitialiser le mot de passe augmente `users.token_version`, ce qui ferme toutes les sessions ouvertes.
 
 ## Réservation & double vente
 

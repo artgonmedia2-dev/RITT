@@ -67,7 +67,13 @@ Dans **Devis & demandes**, ouvrez la demande, saisissez un prix par ligne et un 
 
 Une offre acceptée n'est pas une commande : confirmez avec le client le paiement et la livraison.
 
-## 6. Avant de mettre en ligne
+## 6. Un client ne voit pas sa commande dans son compte
+
+Une commande passée **sans compte** n'apparaît pas toute seule : sinon, n'importe qui pourrait voir les commandes d'une autre personne en s'inscrivant avec son e-mail. Le client va dans **Mon compte → Mes commandes** et l'ajoute avec son numéro. L'e-mail du compte doit être celui de la commande ; sinon, il la retrouve dans « Suivre ma commande ».
+
+Ne donnez jamais un numéro de commande à quelqu'un qui ne peut pas dire ce qu'il a acheté.
+
+## 7. Avant de mettre en ligne
 
 - Remplacer les dessins de démonstration par de vraies photos.
 - Vérifier les cinq produits d'exemple pour professionnels (références `LB-K-…` et `LB-L-…`), livrés en brouillon : à adapter ou à désactiver.
