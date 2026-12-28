@@ -49,7 +49,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/journal/[s
       )}
       <Prose text={p.body ?? ""} />
       <Link href={href(lang, "/journal")} className="mt-10 inline-block text-sm font-semibold text-gold-deep">
-        ← {t.journal.back}
+        <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t.journal.back}
       </Link>
     </article>
   );

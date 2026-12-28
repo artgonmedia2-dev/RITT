@@ -1,3 +1,4 @@
+import Arrow from "@/components/Arrow";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -40,7 +41,7 @@ export default async function JournalPage({ params }: PageProps<"/[lang]/journal
               </Link>
             </h2>
             <p className="mt-2 text-sm text-navy/70">{p.excerpt}</p>
-            <p className="mt-4 text-xs font-semibold uppercase text-gold-deep">{t.common.readMore} →</p>
+            <p className="mt-4 text-xs font-semibold uppercase text-gold-deep">{t.common.readMore} <Arrow /></p>
           </article>
         ))}
         {posts.length === 0 && <p className="text-navy/60">{t.common.apiDown}</p>}

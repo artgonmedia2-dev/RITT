@@ -6,7 +6,8 @@ import Header from "@/components/Header";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { CartProvider } from "@/components/shop/CartProvider";
 import { CurrencyProvider } from "@/components/shop/CurrencyProvider";
-import { getSettings } from "@/lib/api";
+import { ProProvider } from "@/components/shop/ProProvider";
+import { getMenu, getSettings } from "@/lib/api";
 import { contactInfo } from "@/lib/contact";
 import { getDict } from "@/lib/dict";
 import { LANGS, SITE_URL, dirOf, isLang } from "@/lib/i18n";
@@ -40,7 +41,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const t = getDict(lang);
-  const settings = await getSettings();
+  const [settings, menu] = await Promise.all([getSettings(), getMenu(lang)]);
   const c = contactInfo(settings, lang);
 
   const org = {
@@ -77,12 +78,14 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
       <body className={`flex min-h-screen flex-col antialiased ${lang === "ar" ? "font-arabic" : ""}`}>
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(org)} />
         <CurrencyProvider>
-          <CartProvider>
-            <Header lang={lang} t={t} announcement={settings?.announcement?.[lang]} />
-            <main className="flex-1">{children}</main>
-            <Footer lang={lang} t={t} settings={settings} />
-            <WhatsAppFloat phone={c.whatsapp} text={lang === "ar" ? "مرحباً لوكس بال" : lang === "en" ? "Hello LUX BAL" : "Bonjour LUX BAL"} label="WhatsApp" />
-          </CartProvider>
+          <ProProvider>
+            <CartProvider>
+              <Header lang={lang} t={t} menu={menu} announcement={settings?.announcement?.[lang]} />
+              <main className="flex-1">{children}</main>
+              <Footer lang={lang} t={t} menu={menu} settings={settings} />
+              <WhatsAppFloat phone={c.whatsapp} text={lang === "ar" ? "مرحباً لوكس بال" : lang === "en" ? "Hello LUX BAL" : "Bonjour LUX BAL"} label="WhatsApp" />
+            </CartProvider>
+          </ProProvider>
         </CurrencyProvider>
       </body>
     </html>

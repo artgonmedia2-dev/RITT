@@ -87,7 +87,7 @@ export default async function ContactPage({ params }: PageProps<"/[lang]/contact
         </div>
         <div className="space-y-6">
           <h2 className="font-display text-2xl font-bold">{t.contact.form}</h2>
-          <QuoteForm t={t} kind="contact" />
+          <QuoteForm t={t} lang={lang} kind="contact" />
           <iframe
             title="Google Maps"
             src={`https://www.google.com/maps?q=${encodeURIComponent(c.mapQuery)}&output=embed`}

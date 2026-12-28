@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { apiFetch } from "@/lib/client";
 import type { Dict } from "@/lib/dict";
-import { formatDate, formatMoney, waLink } from "@/lib/format";
+import { formatDate, formatMoney, formatQty, waLink } from "@/lib/format";
 import type { Lang } from "@/lib/i18n";
 import type { Order } from "@/lib/types";
 import { WhatsAppIcon } from "../Icons";
@@ -11,6 +11,8 @@ import { WhatsAppIcon } from "../Icons";
 /** Détail d'une commande : statut, virement à effectuer, déclaration de paiement. */
 export default function OrderView({ lang, t, order: initial, bank, whatsapp, fresh = false }: { lang: Lang; t: Dict; order: Order; bank: Record<string, string>; whatsapp: string; fresh?: boolean }) {
   const [order, setOrder] = useState(initial);
+  const lineText = (i: Order["items"][number]) =>
+    `${i.name}${i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join(", ")})` : ""} ${!i.unit || i.unit === "piece" ? `× ${i.qty}` : `· ${formatQty(i.qty, i.unit, t, lang)}`}`;
   const [ref, setRef] = useState("");
   const [msg, setMsg] = useState("");
   const c = t.checkout;
@@ -26,7 +28,7 @@ export default function OrderView({ lang, t, order: initial, bank, whatsapp, fre
 
   const summary = [
     `${lang === "ar" ? "مرحباً لوكس بال، طلبي" : lang === "en" ? "Hello LUX BAL, my order" : "Bonjour LUX BAL, ma commande"} ${order.number}`,
-    ...order.items.map((i) => `• ${i.name}${i.size ? ` (${i.size})` : ""} × ${i.qty}`),
+    ...order.items.map((i) => `• ${lineText(i)}`),
     `${t.cart.total} : ${formatMoney(order.total, "MAD", lang)}`,
   ].join("\n");
 
@@ -105,13 +107,10 @@ export default function OrderView({ lang, t, order: initial, bank, whatsapp, fre
 
       <ul className="divide-y divide-gold/15 rounded-xl bg-ivory px-6 ring-1 ring-gold/25">
         {order.items.map((i) => (
-          <li key={`${i.product_id}-${i.size}`} className="flex items-center gap-4 py-3 text-sm">
+          <li key={`${i.product_id}-${i.size}-${i.color}`} className="flex items-center gap-4 py-3 text-sm">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={i.image ?? "/demo/placeholder.svg"} alt="" className="h-16 w-14 rounded object-cover" />
-            <span className="flex-1">
-              {i.name}
-              {i.size ? ` (${i.size})` : ""} × {i.qty}
-            </span>
+            <span className="flex-1">{lineText(i)}</span>
             <span>{formatMoney(i.unit_price * i.qty, "MAD", lang)}</span>
           </li>
         ))}

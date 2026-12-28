@@ -1,7 +1,10 @@
-import type { Db } from "./index.ts";
+import { getState, MIGRATION_LOCK, setState, type Db, type Queryable } from "./index.ts";
+import { COLLECTIONS, COLORS, GROUPS, TREE, type Node, type T3 } from "./taxonomy.ts";
 import { config } from "../lib/config.ts";
 import { hashPassword } from "../lib/auth.ts";
 import { slugify } from "../lib/util.ts";
+import { syncVariants } from "../services/catalog.ts";
+import { addRedirect, refreshPaths } from "../services/taxonomy.ts";
 
 const t = (fr: string, en: string, ar: string) => ({ fr, en, ar });
 
@@ -32,19 +35,6 @@ const SETTINGS: Record<string, unknown> = {
     "التوصيل لجميع مدن المغرب · التصدير الدولي حسب الطلب",
   ),
 };
-
-const CATEGORIES: [string, string, ReturnType<typeof t>, string?][] = [
-  ["homme", "luxbal", t("Homme", "Men", "رجال")],
-  ["femme", "luxbal", t("Femme", "Women", "نساء")],
-  ["enfant", "luxbal", t("Enfant", "Kids", "أطفال")],
-  ["chaussures-accessoires", "luxbal", t("Chaussures & accessoires", "Shoes & accessories", "أحذية وإكسسوارات")],
-  ["chaussures", "luxbal", t("Chaussures", "Shoes", "أحذية"), "chaussures-accessoires"],
-  ["sacs", "luxbal", t("Sacs", "Bags", "حقائب"), "chaussures-accessoires"],
-  ["accessoires", "luxbal", t("Accessoires", "Accessories", "إكسسوارات"), "chaussures-accessoires"],
-  ["ofeir-jeans", "ofeir", t("Jeans", "Jeans", "جينز")],
-  ["ofeir-vestes", "ofeir", t("Vestes", "Jackets", "سترات")],
-  ["ofeir-essentiels", "ofeir", t("Essentiels", "Essentials", "أساسيات")],
-];
 
 const ZONES = [
   { name: "Maroc", countries: ["MA"], base_rate: 35, per_kg: 5, free_over: 1500, carrier: "Amana / livreur", delay: "24 – 72 h", to_confirm: false },
@@ -174,74 +164,253 @@ const BANNERS = [
   { placement: "home", link: "/nouveautes", image: "", i18n: { fr: { title: "Nouveautés de la semaine", subtitle: "Des pièces uniques ajoutées chaque semaine", cta: "Découvrir" }, en: { title: "New this week", subtitle: "One-off pieces added every week", cta: "Discover" }, ar: { title: "جديد هذا الأسبوع", subtitle: "قطع فريدة تضاف كل أسبوع", cta: "اكتشف" } } },
 ];
 
-export async function seed(db: Db) {
-  const has = await db.query(`SELECT count(*)::int AS n FROM settings`);
-  if (has.rows[0].n === 0) {
-    for (const [k, v] of Object.entries(SETTINGS)) await db.query(`INSERT INTO settings (key, value) VALUES ($1,$2)`, [k, JSON.stringify(v)]);
-    let pos = 0;
-    for (const [slug, universe, name, parent] of CATEGORIES) {
-      await db.query(
-        `INSERT INTO categories (slug, universe, name, position, parent_id) VALUES ($1,$2,$3,$4,(SELECT id FROM categories WHERE slug = $5))`,
-        [slug, universe, JSON.stringify(name), pos++, parent ?? null],
-      );
-    }
-    pos = 0;
-    for (const z of ZONES) {
-      await db.query(
-        `INSERT INTO shipping_zones (name, countries, base_rate, per_kg, free_over, carrier, delay, to_confirm, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [z.name, z.countries, z.base_rate, z.per_kg, z.free_over, z.carrier, z.delay, z.to_confirm, pos++],
-      );
-    }
-    pos = 0;
-    for (const c of CURRENCIES) {
-      await db.query(`INSERT INTO currencies (code, symbol, rate, countries, position) VALUES ($1,$2,$3,$4,$5)`, [c.code, c.symbol, c.rate, c.countries, pos++]);
-    }
-    for (const [slug, i18n] of Object.entries(PAGES)) await db.query(`INSERT INTO pages (slug, i18n) VALUES ($1,$2)`, [slug, JSON.stringify(i18n)]);
-    pos = 0;
-    for (const [topic, q, a] of FAQS) {
-      const i18n = Object.fromEntries((["fr", "en", "ar"] as const).map((l) => [l, { q: q[l], a: a[l] }]));
-      await db.query(`INSERT INTO faqs (topic, i18n, position) VALUES ($1,$2,$3)`, [topic, JSON.stringify(i18n), pos++]);
-    }
-    for (const b of BANNERS) await db.query(`INSERT INTO banners (placement, link, image, i18n) VALUES ($1,$2,$3,$4)`, [b.placement, b.link, b.image, JSON.stringify(b.i18n)]);
-  }
+/** Rattachements des produits de démonstration : catégorie principale, autres catégories, collections. */
+const DEMO_LINKS: Record<string, { main: string; also?: string[]; seasons: string[]; origin?: string; gender?: string }> = {
+  "LB-H-001": { main: "homme/chemises", seasons: ["mi-saison", "toute-saison"] },
+  "LB-H-002": { main: "homme/vestes-blousons", seasons: ["hiver", "mi-saison"], origin: "GB" },
+  "LB-H-003": { main: "homme/manteaux-parkas", seasons: ["hiver"], origin: "DE" },
+  "LB-H-004": { main: "homme/pulls-maille", seasons: ["hiver", "mi-saison"] },
+  "LB-H-005": { main: "homme/jeans-pantalons", seasons: ["toute-saison"] },
+  "LB-F-001": { main: "femme/manteaux-doudounes", seasons: ["hiver"], origin: "IT" },
+  "LB-F-002": { main: "femme/robes", seasons: ["ete", "mi-saison"], origin: "ES" },
+  "LB-F-003": { main: "femme/chemises-blouses", seasons: ["ete", "mi-saison"], origin: "ES" },
+  "LB-F-004": { main: "femme/manteaux-doudounes", seasons: ["mi-saison"], origin: "GB" },
+  "LB-F-005": { main: "femme/pulls-cardigans", seasons: ["hiver", "mi-saison"], origin: "FR" },
+  "LB-E-001": { main: "enfant/t-shirts-polos", seasons: ["ete", "toute-saison"], origin: "FR", gender: "garcon" },
+  "LB-E-002": { main: "enfant/robes-jupes", seasons: ["ete"], origin: "FR", gender: "fille" },
+  "LB-A-001": { main: "chaussures/sneakers-baskets", seasons: ["toute-saison"] },
+  "LB-A-002": { main: "accessoires/sacs", seasons: ["toute-saison"], origin: "FR" },
+  "LB-A-003": { main: "accessoires/echarpes-foulards", seasons: ["hiver", "mi-saison"], origin: "FR" },
+  "LB-A-004": { main: "chaussures/chaussures-de-ville", seasons: ["toute-saison"], origin: "GB" },
+  "OF-J-001": { main: "ofeir-legacy/jeans-homme", also: ["homme/jeans-pantalons"], seasons: ["toute-saison"], origin: "MA" },
+  "OF-J-002": { main: "ofeir-legacy/jeans-homme", also: ["homme/jeans-pantalons"], seasons: ["toute-saison"], origin: "MA" },
+  "OF-J-003": { main: "ofeir-legacy/jeans-femme", also: ["femme/jeans-pantalons"], seasons: ["toute-saison"], origin: "MA" },
+  "OF-V-001": { main: "ofeir-legacy/vestes-en-denim", also: ["homme/vestes-blousons"], seasons: ["mi-saison"], origin: "MA" },
+  "OF-E-001": { main: "ofeir-legacy/t-shirts", also: ["homme/t-shirts-polos"], seasons: ["ete", "toute-saison"], origin: "MA" },
+};
 
-  const products = await db.query(`SELECT count(*)::int AS n FROM products`);
-  if (config.seedDemo && products.rows[0].n === 0) {
-    let day = 0;
-    for (const [sku, cat, universe, gender, condition, grade, brand, color, sizes, price, promo, img, name, featured, qty] of DEMO) {
-      const desc = {
-        fr: `${name.fr} — ${brand}, coloris ${color.toLowerCase()}. ${condition === "used" ? "Pièce de seconde main contrôlée par LUX BAL." : "Article neuf."}`,
-        en: `${name.en} — ${brand}. ${condition === "used" ? "Second-hand piece inspected by LUX BAL." : "Brand-new item."}`,
-        ar: `${name.ar} — ${brand}. ${condition === "used" ? "قطعة مستعملة مفحوصة من طرف لوكس بال." : "قطعة جديدة."}`,
-      };
-      const i18n = Object.fromEntries((["fr", "en", "ar"] as const).map((l) => [l, { name: name[l], description: desc[l] }]));
-      await db.query(
-        `INSERT INTO products (sku, slug, universe, category_id, gender, condition, grade, brand, color, sizes, price, promo_price,
-           quantity, unique_piece, featured, images, i18n, composition, defects, wholesale_price, created_at)
-         VALUES ($1,$2,$3,(SELECT id FROM categories WHERE slug=$4),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, now() - ($21 || ' days')::interval)`,
-        [
-          sku, slugify(`${name.fr}-${sku}`), universe, cat, gender, condition, grade, brand, color, sizes, price, promo,
-          qty ?? 1, !qty, Boolean(featured), [img], JSON.stringify(i18n),
-          universe === "ofeir" ? "98 % coton, 2 % élasthanne" : "", grade === "bon" ? "Légères traces d'usure, voir photos." : "",
-          universe === "ofeir" ? Math.round(price * 0.6) : null, String(day),
-        ],
+/** Exemples d'offres professionnelles : au kilo, lot par catégorie, lot mixte, prix réservé, sur devis. */
+const DEMO_PRO = [
+  {
+    sku: "LB-K-001", main: "homme/jeans-pantalons", unit: "kg", gender: "homme", grade: "tres_bon", sizes: [], price: 45, mode: "public", wholesale: 38, wholesale_moq: 100,
+    qty: 850, moq: 20, step: 5, weight: 1, channels: ["wholesale", "export"], seasons: ["toute-saison"], img: "/demo/jean.svg", low: 100,
+    name: t("Jeans homme de marque, au kilo", "Branded men's jeans, by the kilo", "جينز رجالي ماركات، بالكيلو"),
+    desc: t("Jeans de seconde main triés, tailles 28 à 40, vendus au kilo.", "Sorted second-hand jeans, sizes 28 to 40, sold by the kilo.", "جينز مستعمل مفروز، مقاسات من 28 إلى 40، يباع بالكيلو."),
+  },
+  {
+    sku: "LB-K-002", main: "femme", unit: "kg", gender: "femme", grade: "excellent", sizes: [], price: 60, mode: "pro", wholesale: null, wholesale_moq: 1,
+    qty: 320, moq: 20, step: 5, weight: 1, channels: ["wholesale", "export"], seasons: ["ete"], img: "/demo/robe.svg", low: 60,
+    name: t("Mix été femme premium, au kilo", "Premium women's summer mix, by the kilo", "تشكيلة صيفية نسائية فاخرة، بالكيلو"),
+    desc: t("Robes, tops et blouses d'été triés grade A.", "Summer dresses, tops and blouses, sorted grade A.", "فساتين وتوبات وبلوزات صيفية، درجة A."),
+  },
+  {
+    sku: "LB-L-001", main: "homme/chemises", unit: "lot", lot_kind: "category", gender: "homme", grade: "excellent", sizes: ["S", "M", "L", "XL"], price: 1500, mode: "public", wholesale: 1250, wholesale_moq: 5,
+    qty: 8, moq: 1, step: 1, weight: 7, pieces: 25, channels: ["wholesale"], seasons: ["mi-saison"], img: "/demo/chemise.svg", low: 2,
+    name: t("Lot de 25 chemises homme grade A", "Lot of 25 men's shirts, grade A", "حزمة 25 قميصاً رجالياً درجة A"),
+    desc: t("Chemises de marques européennes, repassées et contrôlées.", "Shirts from European brands, pressed and inspected.", "قمصان من ماركات أوروبية، مكوية ومفحوصة."),
+    composition: t("25 chemises : 5 S, 8 M, 8 L, 4 XL", "25 shirts: 5 S, 8 M, 8 L, 4 XL", "25 قميصاً: 5 S، 8 M، 8 L، 4 XL"),
+  },
+  {
+    sku: "LB-L-002", main: "professionnels", unit: "lot", lot_kind: "mixed", gender: "unisexe", grade: "tres_bon", sizes: [], price: 2900, mode: "public", wholesale: 2600, wholesale_moq: 4,
+    qty: 12, moq: 1, step: 1, weight: 45, pieces: 130, channels: ["wholesale", "export"], seasons: ["mi-saison", "hiver"], img: "/demo/pull.svg", low: 3,
+    name: t("Balle mixte 45 kg homme, femme, enfant", "45 kg mixed bale: men, women, kids", "بالة مختلطة 45 كلغ: رجال، نساء، أطفال"),
+    desc: t("Balle prête à vendre pour boutique ou marché.", "Ready-to-sell bale for shops and markets.", "بالة جاهزة للبيع للمحلات والأسواق."),
+    composition: t("Environ 130 pièces : 45 % femme, 35 % homme, 20 % enfant", "About 130 pieces: 45% women, 35% men, 20% kids", "حوالي 130 قطعة: 45٪ نساء، 35٪ رجال، 20٪ أطفال"),
+  },
+  {
+    sku: "LB-L-003", main: "chaussures/sneakers-baskets", unit: "lot", lot_kind: "category", gender: "unisexe", grade: "tres_bon", sizes: [], price: 0, mode: "quote", wholesale: null, wholesale_moq: 1,
+    qty: 5, moq: 1, step: 1, weight: 50, pieces: 50, channels: ["wholesale", "export"], seasons: ["toute-saison"], img: "/demo/sneakers.svg", low: 1,
+    name: t("Lot export de 50 paires de baskets", "Export lot of 50 pairs of sneakers", "حزمة تصدير 50 زوجاً من السنيكرز"),
+    desc: t("Baskets de marque triées par pointure, prix selon destination.", "Branded sneakers sorted by size, price depends on destination.", "سنيكرز ماركات مفروزة حسب المقاس، والسعر حسب الوجهة."),
+    composition: t("50 paires, pointures 36 à 45", "50 pairs, sizes 36 to 45", "50 زوجاً، مقاسات من 36 إلى 45"),
+  },
+];
+
+async function installBase(q: Queryable) {
+  for (const [k, v] of Object.entries(SETTINGS)) await q.query(`INSERT INTO settings (key, value) VALUES ($1,$2)`, [k, JSON.stringify(v)]);
+  let pos = 0;
+  for (const z of ZONES) {
+    await q.query(
+      `INSERT INTO shipping_zones (name, countries, base_rate, per_kg, free_over, carrier, delay, to_confirm, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [z.name, z.countries, z.base_rate, z.per_kg, z.free_over, z.carrier, z.delay, z.to_confirm, pos++],
+    );
+  }
+  pos = 0;
+  for (const c of CURRENCIES) {
+    await q.query(`INSERT INTO currencies (code, symbol, rate, countries, position) VALUES ($1,$2,$3,$4,$5)`, [c.code, c.symbol, c.rate, c.countries, pos++]);
+  }
+  for (const [slug, i18n] of Object.entries(PAGES)) await q.query(`INSERT INTO pages (slug, i18n) VALUES ($1,$2)`, [slug, JSON.stringify(i18n)]);
+  pos = 0;
+  for (const [topic, question, a] of FAQS) {
+    const i18n = Object.fromEntries((["fr", "en", "ar"] as const).map((l) => [l, { q: question[l], a: a[l] }]));
+    await q.query(`INSERT INTO faqs (topic, i18n, position) VALUES ($1,$2,$3)`, [topic, JSON.stringify(i18n), pos++]);
+  }
+  for (const b of BANNERS) await q.query(`INSERT INTO banners (placement, link, image, i18n) VALUES ($1,$2,$3,$4)`, [b.placement, b.link, b.image, JSON.stringify(b.i18n)]);
+}
+
+/**
+ * Installe l'arborescence du cahier des modifications. Sur une base existante, les anciennes
+ * catégories sont reprises (mêmes identifiants, donc mêmes produits) au lieu d'être recréées.
+ */
+async function installTaxonomy(q: Queryable) {
+  const { rows } = await q.query(`SELECT id, slug, parent_id FROM categories WHERE path IS NULL`);
+  const old = new Map(rows.map((r) => [r.slug as string, r.id as number]));
+  const legacy: [string, string][] = [];
+  const walk = async (nodes: Node[], parent: number | null, prefix: string, universe: string) => {
+    for (const [i, n] of nodes.entries()) {
+      const uni = n.universe ?? universe;
+      const path = prefix + n.slug;
+      const values = [
+        n.slug, parent, uni, JSON.stringify(n.name), i, JSON.stringify(n.description ?? {}), JSON.stringify(n.rule ?? {}), n.link ?? "", n.filters ?? null, n.in_menu ?? true, path,
+      ];
+      // Reprend l'ancienne catégorie, ou celle que l'équipe aurait déjà créée au même endroit
+      const reuse = (n.legacy && old.get(n.legacy)) || rows.find((r) => r.slug === n.slug && r.parent_id === parent)?.id;
+      const res = reuse
+        ? await q.query(
+            `UPDATE categories SET slug=$1, parent_id=$2, universe=$3, name=$4, position=$5, description=$6, rule=$7, link=$8, filters=$9, in_menu=$10, path=$11 WHERE id=$12 RETURNING id`,
+            [...values, reuse],
+          )
+        : await q.query(
+            `INSERT INTO categories (slug, parent_id, universe, name, position, description, rule, link, filters, in_menu, path) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+            values,
+          );
+      if (n.legacy && n.legacy !== path) legacy.push([n.legacy, path]);
+      if (n.children) await walk(n.children, res.rows[0].id, `${path}/`, uni);
+    }
+  };
+  await walk(TREE, null, "", "luxbal");
+  await refreshPaths(q); // calcule aussi l'adresse des catégories ajoutées à la main
+  for (const [from, to] of legacy) await addRedirect(q, from, to);
+
+  for (const [i, c] of COLLECTIONS.entries()) {
+    await q.query(
+      `INSERT INTO collections (slug, kind, name, description, period_start, period_end, auto_feature, position) VALUES ($1,'season',$2,$3,$4,$5,$6,$7) ON CONFLICT (slug) DO NOTHING`,
+      [c.slug, JSON.stringify(c.name), JSON.stringify(c.description), c.period_start, c.period_end, c.period_start !== "", i],
+    );
+  }
+  for (const [i, g] of GROUPS.entries()) await q.query(`INSERT INTO customer_groups (name, kind, position) VALUES ($1,$2,$3) ON CONFLICT (name) DO NOTHING`, [g.name, g.kind, i]);
+  for (const [i, [value, en, ar, hex]] of COLORS.entries()) {
+    await q.query(`INSERT INTO attributes (type, value, name, hex, position) VALUES ('color',$1,$2,$3,$4) ON CONFLICT (type, value) DO NOTHING`, [
+      value, JSON.stringify({ fr: value, en, ar }), hex, i,
+    ]);
+  }
+  await q.query(`INSERT INTO settings (key, value) VALUES ('pricing_priority', '["contract","group","volume"]') ON CONFLICT (key) DO NOTHING`);
+}
+
+const langs3 = (name: T3, desc: T3) => Object.fromEntries((["fr", "en", "ar"] as const).map((l) => [l, { name: name[l], description: desc[l] }]));
+
+async function installDemo(q: Queryable) {
+  let day = 0;
+  for (const [sku, , universe, gender, condition, grade, brand, color, sizes, price, promo, img, name, featured, qty] of DEMO) {
+    const desc = {
+      fr: `${name.fr} — ${brand}, coloris ${color.toLowerCase()}. ${condition === "used" ? "Pièce de seconde main contrôlée par LUX BAL." : "Article neuf."}`,
+      en: `${name.en} — ${brand}. ${condition === "used" ? "Second-hand piece inspected by LUX BAL." : "Brand-new item."}`,
+      ar: `${name.ar} — ${brand}. ${condition === "used" ? "قطعة مستعملة مفحوصة من طرف لوكس بال." : "قطعة جديدة."}`,
+    };
+    await q.query(
+      `INSERT INTO products (sku, slug, universe, gender, condition, grade, brand, color, sizes, price, promo_price,
+         quantity, unique_piece, featured, images, i18n, composition, defects, wholesale_price, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, now() - ($20 || ' days')::interval)`,
+      [
+        sku, slugify(`${name.fr}-${sku}`), universe, gender, condition, grade, brand, color, sizes, price, promo,
+        qty ?? 1, !qty, Boolean(featured), [img], JSON.stringify(langs3(name, desc)),
+        universe === "ofeir" ? "98 % coton, 2 % élasthanne" : "", grade === "bon" ? "Légères traces d'usure, voir photos." : "",
+        universe === "ofeir" ? Math.round(price * 0.6) : null, String(day),
+      ],
+    );
+    day += 2;
+  }
+  const pub = new Date();
+  for (const [i, p] of POSTS.entries()) {
+    await q.query(`INSERT INTO posts (slug, i18n, tags, published, published_at, cover) VALUES ($1,$2,$3,true,$4,$5) ON CONFLICT (slug) DO NOTHING`, [
+      p.slug, JSON.stringify(p.i18n), p.tags, new Date(pub.getTime() - i * 6 * 86400_000).toISOString(), "",
+    ]);
+  }
+}
+
+const linkProduct = async (q: Queryable, id: number, cats: string[], collections: string[]) => {
+  await q.query(`INSERT INTO product_categories (product_id, category_id) SELECT $1, id FROM categories WHERE path = ANY($2::text[]) ON CONFLICT DO NOTHING`, [id, cats]);
+  await q.query(`INSERT INTO product_collections (product_id, collection_id) SELECT $1, id FROM collections WHERE slug = ANY($2::text[]) ON CONFLICT DO NOTHING`, [id, collections]);
+};
+
+/** Nouvelles adresses des anciennes catégories, trop générales pour un classement précis. */
+const LEGACY_PATHS = [
+  "homme", "femme", "enfant", "chaussures", "accessoires", "accessoires/sacs", "chaussures-accessoires",
+  "ofeir-legacy/jeans-homme", "ofeir-legacy/vestes-en-denim", "ofeir-legacy/t-shirts",
+];
+
+/** Classe les produits de démonstration ; `fresh` = base neuve (développement, tests). */
+async function classifyDemo(q: Queryable, fresh: boolean) {
+  for (const [sku, l] of Object.entries(DEMO_LINKS)) {
+    const { rows } = await q.query(
+      // Un produit déjà reclassé à la main garde sa catégorie
+      `UPDATE products SET category_id = CASE WHEN category_id IS NULL OR category_id IN (SELECT id FROM categories WHERE path = ANY($5::text[]))
+           THEN (SELECT id FROM categories WHERE path = $2) ELSE category_id END,
+         gender = COALESCE($3, gender), origin = $4,
+         channels = CASE WHEN wholesale_price IS NOT NULL THEN '{retail,wholesale}'::text[] ELSE channels END,
+         wholesale_moq = CASE WHEN wholesale_price IS NOT NULL THEN 10 ELSE wholesale_moq END
+       WHERE sku = $1 RETURNING id`,
+      [sku, l.main, l.gender ?? null, fresh ? (l.origin ?? "") : "", LEGACY_PATHS],
+    );
+    if (rows[0]) await linkProduct(q, rows[0].id, l.also ?? [], l.seasons);
+  }
+  // Sur un site déjà en ligne, ces exemples restent en brouillon : à relire avant publication
+  const status = fresh ? "available" : "draft";
+  for (const d of DEMO_PRO) {
+    const { rows } = await q.query(
+      `INSERT INTO products (sku, slug, category_id, gender, condition, grade, sizes, price, price_mode, wholesale_price, wholesale_moq, quantity, moq, qty_step, low_stock,
+         unique_piece, weight_kg, sale_unit, channels, lot_kind, lot_pieces, lot_composition, images, i18n, status)
+       VALUES ($1,$2,(SELECT id FROM categories WHERE path = $3),$4,'used',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [
+        d.sku, slugify(`${d.name.fr}-${d.sku}`), d.main, d.gender, d.grade, d.sizes, d.price, d.mode, d.wholesale, d.wholesale_moq, d.qty, d.moq, d.step, d.low,
+        d.weight, d.unit, d.channels, d.lot_kind ?? null, d.pieces ?? null, JSON.stringify(d.composition ?? {}), [d.img], JSON.stringify(langs3(d.name, d.desc)), status,
+      ],
+    );
+    if (rows[0]) await linkProduct(q, rows[0].id, [], d.seasons);
+  }
+  if (!fresh) return;
+  // Un produit à variantes : stock suivi par taille
+  const { rows } = await q.query(`SELECT id FROM products WHERE sku = 'OF-J-001'`);
+  for (const [i, size] of ["W30/L32", "W32/L32", "W34/L32", "W36/L34"].entries()) {
+    await q.query(`INSERT INTO product_variants (product_id, size, color, quantity, position) VALUES ($1,$2,'Indigo brut',3,$3)`, [rows[0].id, size, i]);
+  }
+  await syncVariants(q, rows[0].id);
+}
+
+/** Version des données installées : à changer uniquement pour une nouvelle migration de données. */
+const DATA_VERSION = "2026-12-27";
+
+export async function seed(db: Db) {
+  if ((await getState(db, "data")) !== DATA_VERSION) {
+    await db.tx(async (q) => {
+      await q.query(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+      if ((await getState(q, "data")) === DATA_VERSION) return; // une autre instance vient de le faire
+      const count = async (table: string) => (await q.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n as number;
+      if ((await count("settings")) === 0) await installBase(q);
+      await installTaxonomy(q);
+      const fresh = (await count("products")) === 0;
+      if (config.seedDemo && fresh) await installDemo(q);
+      await q.query(`UPDATE products SET colors = ARRAY[color] WHERE color <> '' AND cardinality(colors) = 0`);
+      if (config.seedDemo && (await q.query(`SELECT 1 FROM products WHERE sku = 'LB-H-001'`)).rows[0]) await classifyDemo(q, fresh);
+      await q.query(
+        `INSERT INTO attributes (type, value, name)
+         SELECT DISTINCT 'brand', brand, '{}'::jsonb FROM products WHERE brand <> ''
+         UNION SELECT DISTINCT 'color', color, jsonb_build_object('fr', color) FROM products WHERE color <> ''
+         ON CONFLICT (type, value) DO NOTHING`,
       );
-      day += 2;
-    }
-    const pub = new Date();
-    for (const [i, p] of POSTS.entries()) {
-      await db.query(`INSERT INTO posts (slug, i18n, tags, published, published_at, cover) VALUES ($1,$2,$3,true,$4,$5)`, [
-        p.slug, JSON.stringify(p.i18n), p.tags, new Date(pub.getTime() - i * 6 * 86400_000).toISOString(), "",
-      ]);
-    }
+      await setState(q, "data", DATA_VERSION);
+    });
   }
 
   if (config.adminEmail && config.adminPassword) {
     const admins = await db.query(`SELECT 1 FROM users WHERE role = 'admin' LIMIT 1`);
     if (!admins.rows[0]) {
+      // Le mot de passe est toujours remplacé : une inscription publique faite avant avec le même
+      // e-mail (non vérifié) ne doit pas donner un accès administrateur.
       await db.query(
         `INSERT INTO users (email, password_hash, name, role) VALUES ($1,$2,'Administrateur','admin')
-         ON CONFLICT (email) DO UPDATE SET role = 'admin'`,
+         ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash, reset_token = NULL`,
         [config.adminEmail.toLowerCase(), await hashPassword(config.adminPassword)],
       );
     }

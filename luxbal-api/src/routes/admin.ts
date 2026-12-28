@@ -5,41 +5,15 @@ import type { Db } from "../db/index.ts";
 import { hashPassword, requireRole, STAFF_ROLES } from "../lib/auth.ts";
 import { HttpError, notFound, parse } from "../lib/http.ts";
 import { sendMail } from "../lib/mail.ts";
-import { LANGS, slugify } from "../lib/util.ts";
-import { markSold, presentProduct, restock } from "../services/catalog.ts";
+import { slugify } from "../lib/util.ts";
+import { cleanPriority } from "../services/pricing.ts";
+import { markSold, restock } from "../services/catalog.ts";
 import { syncTajer, tajerStatus } from "../services/tajer.ts";
-import { listProducts, listQuery } from "./catalog.ts";
+import { qtyLabel } from "../services/units.ts";
+import { adminCatalogRouter } from "./admin-catalog.ts";
+import { adminProRouter } from "./admin-pro.ts";
 import { crud } from "./crud.ts";
 import { presentOrder } from "./orders.ts";
-
-const i18nText = (shape: Record<string, z.ZodTypeAny>) => z.object(Object.fromEntries(LANGS.map((l) => [l, z.object(shape).partial().optional()])));
-
-const productSchema = z.object({
-  sku: z.string().trim().min(2).max(40),
-  slug: z.string().trim().max(120).optional(),
-  universe: z.enum(["luxbal", "ofeir"]).default("luxbal"),
-  category_id: z.number().int().nullable().default(null),
-  gender: z.enum(["homme", "femme", "enfant", "unisexe"]).default("unisexe"),
-  condition: z.enum(["new", "used"]).default("used"),
-  grade: z.enum(["excellent", "tres_bon", "bon"]).nullable().default(null),
-  brand: z.string().trim().max(80).default(""),
-  color: z.string().trim().max(40).default(""),
-  sizes: z.array(z.string().trim().max(20)).max(30).default([]),
-  composition: z.string().max(300).default(""),
-  defects: z.string().max(1000).default(""),
-  price: z.number().nonnegative(),
-  promo_price: z.number().nonnegative().nullable().default(null),
-  wholesale_price: z.number().nonnegative().nullable().default(null),
-  quantity: z.number().int().min(0).default(1),
-  unique_piece: z.boolean().default(true),
-  weight_kg: z.number().nonnegative().default(0.5),
-  status: z.enum(["available", "reserved", "sold", "archived"]).default("available"),
-  featured: z.boolean().default(false),
-  images: z.array(z.string().max(500)).max(20).default([]),
-  i18n: i18nText({ name: z.string().max(160), description: z.string().max(5000) }),
-  seo: i18nText({ title: z.string().max(70), description: z.string().max(160) }).default({}),
-  tajer_id: z.string().max(80).nullable().default(null),
-});
 
 const ORDER_STATUSES = ["new", "confirmed", "preparing", "shipped", "delivered", "cancelled"] as const;
 const PAYMENT_STATUSES = ["pending", "to_verify", "paid", "cancelled", "refunded"] as const;
@@ -58,7 +32,7 @@ export function adminRouter(db: Db) {
 
   // ---------- Tableau de bord ----------
   r.get("/stats", requireRole("catalog", "orders", "content"), async (_req, res) => {
-    const [orders, revenue, products, quotes, recent, low] = await Promise.all([
+    const [orders, revenue, products, quotes, recent, low, pro] = await Promise.all([
       db.query(`SELECT status, payment_status, count(*)::int AS n FROM orders GROUP BY 1,2`),
       db.query(
         `SELECT COALESCE(sum(total),0)::float AS paid_total,
@@ -68,7 +42,8 @@ export function adminRouter(db: Db) {
       db.query(`SELECT status, universe, count(*)::int AS n FROM products GROUP BY 1,2`),
       db.query(`SELECT status, count(*)::int AS n FROM quotes GROUP BY 1`),
       db.query(`SELECT * FROM orders ORDER BY created_at DESC LIMIT 8`),
-      db.query(`SELECT id, sku, slug, quantity, i18n FROM products WHERE NOT unique_piece AND quantity <= 2 AND status = 'available' ORDER BY quantity LIMIT 10`),
+      db.query(`SELECT id, sku, slug, quantity::float AS quantity, sale_unit, i18n FROM products WHERE NOT unique_piece AND quantity <= low_stock AND status = 'available' ORDER BY quantity LIMIT 10`),
+      db.query(`SELECT count(*)::int AS n FROM users WHERE pro_status = 'pending'`),
     ]);
     res.json({
       orders: orders.rows,
@@ -77,62 +52,8 @@ export function adminRouter(db: Db) {
       quotes: quotes.rows,
       recent_orders: recent.rows.map(presentOrder),
       low_stock: low.rows,
+      pro_pending: pro.rows[0].n,
     });
-  });
-
-  // ---------- Produits ----------
-  r.get("/products", requireRole("catalog"), async (req, res) => {
-    const q = parse(listQuery, { per_page: 50, ...req.query });
-    res.json(await listProducts(db, q, { admin: true, status: req.query.status ? String(req.query.status) : undefined }));
-  });
-
-  r.get("/products/:id", requireRole("catalog"), async (req, res) => {
-    const { rows } = await db.query(`SELECT * FROM products WHERE id = $1`, [Number(req.params.id)]);
-    if (!rows[0]) throw notFound("Produit");
-    res.json(presentProduct(rows[0]));
-  });
-
-  const saveProduct = async (b: Partial<z.infer<typeof productSchema>>, id?: number) => {
-    const data: Record<string, unknown> = { ...b };
-    if (!id || b.slug !== undefined || b.i18n) {
-      const base = b.slug || b.i18n?.fr?.name || b.sku;
-      if (base && (!id || b.slug !== undefined)) data.slug = slugify(`${base}${b.slug ? "" : `-${b.sku ?? ""}`}`) || undefined;
-    }
-    if (data.slug === undefined) delete data.slug;
-    const keys = Object.keys(data).filter((k) => data[k] !== undefined);
-    const vals = keys.map((k) => (k === "i18n" || k === "seo" ? JSON.stringify(data[k]) : data[k]));
-    if (id) {
-      const { rows } = await db.query(
-        `UPDATE products SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}${keys.length ? "," : ""} updated_at = now() WHERE id = $1 RETURNING *`,
-        [id, ...vals],
-      );
-      if (!rows[0]) throw notFound("Produit");
-      return rows[0];
-    }
-    const { rows } = await db.query(
-      `INSERT INTO products (${keys.join(",")}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(",")}) RETURNING *`,
-      vals,
-    );
-    return rows[0];
-  };
-
-  r.post("/products", requireRole("catalog"), async (req, res) => {
-    const b = parse(productSchema, req.body);
-    res.status(201).json(presentProduct(await saveProduct(b)));
-  });
-
-  r.patch("/products/:id", requireRole("catalog"), async (req, res) => {
-    const b = parse(productSchema.partial(), req.body);
-    // Les valeurs par défaut de zod ne s'appliquent pas en partiel : ne garder que les champs envoyés
-    const sent = Object.fromEntries(Object.entries(b).filter(([k]) => k in (req.body ?? {})));
-    res.json(presentProduct(await saveProduct(sent, Number(req.params.id))));
-  });
-
-  r.delete("/products/:id", requireRole("catalog"), async (req, res) => {
-    // Archivage plutôt que suppression : l'historique des commandes reste cohérent
-    const { rows } = await db.query(`UPDATE products SET status = 'archived', updated_at = now() WHERE id = $1 RETURNING id`, [Number(req.params.id)]);
-    if (!rows[0]) throw notFound("Produit");
-    res.status(204).end();
   });
 
   // ---------- Médias ----------
@@ -152,23 +73,9 @@ export function adminRouter(db: Db) {
     res.json(rows.map((m) => ({ ...m, url: `/media/${m.id}` })));
   });
 
-  // ---------- Catégories ----------
-  r.use(
-    "/categories",
-    requireRole("catalog"),
-    crud(db, {
-      table: "categories",
-      json: ["name"],
-      orderBy: "position, id",
-      schema: z.object({
-        slug: z.string().trim().min(2).max(80).transform(slugify),
-        parent_id: z.number().int().nullable().default(null),
-        universe: z.enum(["luxbal", "ofeir"]).default("luxbal"),
-        name: z.record(z.string(), z.string()),
-        position: z.number().int().default(0),
-      }),
-    }),
-  );
+  // Produits, catégories, collections, marques et couleurs ; clients professionnels et tarifs
+  r.use(adminCatalogRouter(db));
+  r.use(adminProRouter(db));
 
   // ---------- Commandes ----------
   r.get("/orders", requireRole("orders"), async (req, res) => {
@@ -270,15 +177,34 @@ export function adminRouter(db: Db) {
   });
 
   r.patch("/quotes/:id", requireRole("orders"), async (req, res) => {
-    const b = parse(z.object({ status: z.enum(QUOTE_STATUSES).optional(), internal_notes: z.string().max(5000).optional() }), req.body);
-    const ev = b.status ? [{ at: new Date().toISOString(), by: req.user!.email, event: "status", to: b.status }] : [];
-    const { rows } = await db.query(
-      `UPDATE quotes SET status = COALESCE($2, status), internal_notes = COALESCE($3, internal_notes), history = history || $4::jsonb
-       WHERE id = $1 RETURNING *`,
-      [Number(req.params.id), b.status ?? null, b.internal_notes ?? null, JSON.stringify(ev)],
+    const b = parse(
+      z.object({
+        status: z.enum(QUOTE_STATUSES).optional(),
+        internal_notes: z.string().max(5000).optional(),
+        offer_note: z.string().max(3000).optional(),
+        /** Prix proposés, dans l'ordre des lignes de la demande. */
+        offer_prices: z.array(z.number().nonnegative().nullable()).max(60).optional(),
+      }),
+      req.body,
     );
-    if (!rows[0]) throw notFound("Demande");
-    res.json(rows[0]);
+    const { row, prev } = await db.tx(async (tx) => {
+      const { rows } = await tx.query(`SELECT * FROM quotes WHERE id = $1 FOR UPDATE`, [Number(req.params.id) || 0]);
+      const q = rows[0];
+      if (!q) throw notFound("Demande");
+      if (b.offer_prices && b.offer_prices.length !== q.items.length) throw new HttpError(400, "Indiquez un prix (ou vide) pour chaque ligne");
+      const items = b.offer_prices ? q.items.map((i: any, n: number) => ({ ...i, offer_price: b.offer_prices![n] })) : q.items;
+      const ev = b.status && b.status !== q.status ? [{ at: new Date().toISOString(), by: req.user!.email, event: "status", from: q.status, to: b.status }] : [];
+      const upd = await tx.query(
+        `UPDATE quotes SET status = $2, internal_notes = $3, offer_note = $4, items = $5, history = history || $6::jsonb WHERE id = $1 RETURNING *`,
+        [q.id, b.status ?? q.status, b.internal_notes ?? q.internal_notes, b.offer_note ?? q.offer_note, JSON.stringify(items), JSON.stringify(ev)],
+      );
+      return { row: upd.rows[0], prev: q };
+    });
+    if (row.status === "sent" && prev.status !== "sent" && row.email) {
+      const lines = row.items.filter((i: any) => i.offer_price != null).map((i: any) => `• ${i.name} : ${qtyLabel(i.qty, i.unit)} × ${i.offer_price} MAD`);
+      await sendMail(row.email, `LUX BAL — Votre devis ${row.number}`, [`Bonjour ${row.name},`, "Voici notre offre :", ...lines, row.offer_note].filter(Boolean).join("\n"));
+    }
+    res.json(row);
   });
 
   // ---------- Contenus ----------
@@ -381,6 +307,7 @@ export function adminRouter(db: Db) {
   });
   r.put("/settings/:key", requireRole("admin"), async (req, res) => {
     const key = z.string().regex(/^[a-z_]{2,40}$/).parse(req.params.key);
+    if (key === "pricing_priority") req.body = cleanPriority(req.body);
     await db.query(`INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [key, JSON.stringify(req.body)]);
     res.json({ key, value: req.body });
   });

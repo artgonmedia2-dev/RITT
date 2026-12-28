@@ -100,3 +100,18 @@ export const CheckIcon = (p: P) => (
     <path d="m5 12 5 5 9-10" />
   </svg>
 );
+export const ChevronIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={2} {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+export const FilterIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.8} {...p}>
+    <path d="M4 6h16M7 12h10M10 18h4" />
+  </svg>
+);
+export const ListIcon = (p: P) => (
+  <svg {...base} fill="none" stroke="currentColor" strokeWidth={1.8} {...p}>
+    <path d="M9 4h6v3H9zM15 5.5h3V20H6V5.5h3M9 12h6M9 16h4" />
+  </svg>
+);

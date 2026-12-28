@@ -1,9 +1,11 @@
+import Arrow from "@/components/Arrow";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BoxesIcon, ShipIcon } from "@/components/Icons";
+import CollectionCards from "@/components/CollectionCards";
 import { ProductGrid } from "@/components/shop/ProductCard";
-import { getCategories, getFaqs, getPosts, getProducts } from "@/lib/api";
+import { getCollections, getFaqs, getMenu, getPosts, getProducts } from "@/lib/api";
 import { getDict } from "@/lib/dict";
 import { formatDate } from "@/lib/format";
 import { href, isLang } from "@/lib/i18n";
@@ -13,11 +15,12 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const t = getDict(lang);
-  const [latest, featured, promos, cats, posts, faqs] = await Promise.all([
+  const [latest, featured, promos, menu, collections, posts, faqs] = await Promise.all([
     getProducts(lang, { per_page: 8, sort: "new", facets: 0 }),
     getProducts(lang, { per_page: 4, featured: 1, universe: "luxbal", facets: 0 }),
     getProducts(lang, { per_page: 4, promo: 1, facets: 0 }),
-    getCategories(lang, "luxbal"),
+    getMenu(lang),
+    getCollections(lang),
     getPosts(lang),
     getFaqs(lang),
   ]);
@@ -27,15 +30,18 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       <div className="mb-8 flex items-end justify-between gap-4">
         <h2 className="font-display text-3xl font-bold">{title}</h2>
         <Link href={href(lang, link)} className="shrink-0 text-xs font-semibold uppercase tracking-wider text-gold-deep hover:underline">
-          {t.common.viewAll} →
+          {t.common.viewAll} <Arrow />
         </Link>
       </div>
       {children}
     </section>
   );
 
-  const topCats = (cats ?? []).filter((c) => c.parent_id == null);
-  const catPath = (slug: string) => (["homme", "femme", "enfant", "chaussures-accessoires"].includes(slug) ? `/${slug}` : `/boutique?category=${slug}`);
+  const departments = (menu?.items ?? []).filter((n) => n.department && n.universe === "luxbal");
+  // Collection mise en avant dans l'administration (ou automatiquement selon la saison)
+  const seasonal = (collections ?? []).filter((c) => c.product_count > 0);
+  const spotlight = seasonal.find((c) => c.featured);
+  const seasonItems = spotlight ? await getProducts(lang, { collection: spotlight.slug, per_page: 4, sort: "relevance", facets: 0 }) : null;
 
   return (
     <>
@@ -77,31 +83,44 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             <Image src="/brand/luxbal-logo.png" alt="" width={200} height={80} className="h-16 w-auto object-contain" />
             <h3 className="mt-6 font-display text-2xl font-bold">{t.home.luxbalTitle}</h3>
             <p className="mt-2 text-navy/70">{t.home.luxbalText}</p>
-            <span className="mt-6 inline-block text-xs font-bold uppercase tracking-wider text-gold-deep group-hover:underline">{t.home.shopCta} →</span>
+            <span className="mt-6 inline-block text-xs font-bold uppercase tracking-wider text-gold-deep group-hover:underline">{t.home.shopCta} <Arrow /></span>
           </Link>
           <Link href={href(lang, "/ofeir-legacy")} className="group relative overflow-hidden rounded-2xl bg-ink p-8 text-ivory ring-1 ring-gold/40 transition hover:shadow-xl">
             <Image src="/brand/ofeir-logo.png" alt="" width={200} height={80} className="h-16 w-auto object-contain" />
             <h3 className="text-gold-gradient !px-0 mt-6 font-display text-2xl font-bold">{t.home.ofeirTitle}</h3>
             <p className="mt-2 text-ivory/70">{t.home.ofeirText}</p>
-            <span className="mt-6 inline-block text-xs font-bold uppercase tracking-wider text-gold-light group-hover:underline">{t.ofeir.collection} →</span>
+            <span className="mt-6 inline-block text-xs font-bold uppercase tracking-wider text-gold-light group-hover:underline">{t.ofeir.collection} <Arrow /></span>
           </Link>
         </div>
       </section>
 
-      {/* Catégories */}
-      {topCats.length > 0 && (
+      {/* Rayons */}
+      {departments.length > 0 && (
         <section className="mx-auto max-w-7xl px-6 pb-4">
           <h2 className="mb-6 font-display text-2xl font-bold">{t.home.categories}</h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {topCats.map((c) => (
-              <Link key={c.id} href={href(lang, catPath(c.slug))} className="group flex items-center justify-between rounded-xl bg-navy px-5 py-6 text-ivory transition hover:bg-ink">
-                <span className="font-display text-lg">{c.label}</span>
-                <span className="text-xs text-gold-light">{c.product_count}</span>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            {departments.map((c) => (
+              <Link key={c.id} href={href(lang, c.href)} className="group relative flex min-h-24 items-end overflow-hidden rounded-xl bg-navy px-5 py-5 text-ivory transition hover:bg-ink">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {c.image && <img src={c.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
+                <span className="relative font-display text-lg group-hover:text-gold-light">{c.label}</span>
               </Link>
             ))}
           </div>
         </section>
       )}
+
+      {/* Collections saisonnières */}
+      {spotlight && seasonItems && seasonItems.items.length > 0 &&
+        section(
+          `${t.menu.featured} : ${spotlight.name}`,
+          `/collections/${spotlight.slug}`,
+          <>
+            {spotlight.description && <p className="-mt-5 mb-8 max-w-2xl text-navy/70">{spotlight.description}</p>}
+            <ProductGrid items={seasonItems.items} lang={lang} t={t} />
+          </>,
+        )}
+      {seasonal.length > 0 && section(t.menu.collections, "/collections", <CollectionCards lang={lang} t={t} items={seasonal.slice(0, 4)} />)}
 
       {latest && latest.items.length > 0 && section(t.home.newArrivals, "/nouveautes", <ProductGrid items={latest.items} lang={lang} t={t} />)}
 

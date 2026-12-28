@@ -1,12 +1,18 @@
 import type {
+  Channel,
   Condition,
+  FilterKey,
   Gender,
   Grade,
   OrderStatus,
   PaymentStatus,
+  PriceLevel,
+  PriceMode,
   ProductStatus,
+  ProStatus,
   QuoteKind,
   QuoteStatus,
+  SaleUnit,
   StaffRole,
   Universe,
 } from "./types";
@@ -89,19 +95,69 @@ export const QUOTE_KIND: Record<QuoteKind, string> = {
 };
 
 export const PRODUCT_STATUS: Record<ProductStatus, Label> = {
-  available: { label: "Disponible", tone: "green" },
+  draft: { label: "Brouillon", tone: "violet" },
+  available: { label: "Publié", tone: "green" },
   reserved: { label: "Réservé", tone: "amber" },
-  sold: { label: "Vendu", tone: "navy" },
-  archived: { label: "Archivé", tone: "neutral" },
+  sold: { label: "Épuisé / vendu", tone: "navy" },
+  archived: { label: "Désactivé", tone: "neutral" },
 };
 
 export const UNIVERSE: Record<Universe, string> = { luxbal: "LUX BAL", ofeir: "Ofeir Legacy" };
 
-export const GENDER: Record<Gender, string> = { homme: "Homme", femme: "Femme", enfant: "Enfant", unisexe: "Unisexe" };
+export const GENDER: Record<Gender, string> = { homme: "Homme", femme: "Femme", garcon: "Garçon", fille: "Fille", enfant: "Enfant (mixte)", unisexe: "Unisexe" };
 
 export const CONDITION: Record<Condition, string> = { new: "Neuf", used: "Seconde main" };
 
-export const GRADE: Record<Grade, string> = { excellent: "Excellent", tres_bon: "Très bon", bon: "Bon" };
+export const GRADE: Record<Grade, string> = { excellent: "A — Excellent", tres_bon: "B — Très bon", bon: "C — Bon" };
+
+export const SALE_UNIT: Record<SaleUnit, string> = { piece: "À la pièce", kg: "Au kilo", lot: "Par lot" };
+const UNIT_SHORT: Record<SaleUnit, [one: string, many: string]> = { piece: ["pièce", "pièces"], kg: ["kg", "kg"], lot: ["lot", "lots"] };
+export const unitName = (u: SaleUnit | null | undefined) => UNIT_SHORT[u ?? "piece"][0];
+/** « 20 kg », « 1 lot », « 12 pièces » */
+export const qtyUnit = (n: number, u: SaleUnit | null | undefined) => `${num(n)} ${UNIT_SHORT[u ?? "piece"][n > 1 ? 1 : 0]}`;
+
+export const CHANNEL: Record<Channel, string> = { retail: "Boutique (particuliers)", wholesale: "Professionnels", export: "Export" };
+
+export const PRICE_MODE: Record<PriceMode, string> = {
+  public: "Prix affiché à tous",
+  pro: "Réservé aux professionnels validés",
+  quote: "Sur devis",
+};
+
+export const PRO_STATUS: Record<ProStatus, Label> = {
+  none: { label: "Particulier", tone: "neutral" },
+  pending: { label: "À valider", tone: "amber" },
+  approved: { label: "Validé", tone: "green" },
+  refused: { label: "Refusé", tone: "red" },
+};
+
+export const PRICE_LEVEL: Record<PriceLevel, { label: string; hint: string }> = {
+  contract: { label: "Contrat client", hint: "Tarif négocié avec un client précis" },
+  group: { label: "Groupe de clients", hint: "Remise ou prix du groupe auquel appartient le client" },
+  volume: { label: "Volume", hint: "Palier accordé à tout professionnel validé à partir d'une quantité" },
+};
+export const PRICE_SOURCE: Record<PriceLevel | "public" | "quote", string> = {
+  contract: "contrat client",
+  group: "groupe",
+  volume: "volume",
+  public: "prix public",
+  quote: "sur devis",
+};
+
+export const FILTER: Record<FilterKey, string> = {
+  category: "Catégorie",
+  gender: "Genre",
+  season: "Saison",
+  condition: "État",
+  grade: "Grade (A, B, C)",
+  size: "Taille",
+  brand: "Marque",
+  color: "Couleur",
+  price: "Prix",
+  availability: "Disponibilité",
+  sale_unit: "Type de vente",
+  origin: "Origine",
+};
 
 export const ROLE_LABEL: Record<StaffRole | "customer", string> = {
   admin: "Administrateur",

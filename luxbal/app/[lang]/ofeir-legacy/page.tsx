@@ -5,7 +5,9 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import QuoteForm from "@/components/QuoteForm";
 import Catalog from "@/components/shop/Catalog";
 import { ProductGrid } from "@/components/shop/ProductCard";
-import { getProducts } from "@/lib/api";
+import SubNav from "@/components/SubNav";
+import TrackView from "@/components/TrackView";
+import { getProducts, resolvePath } from "@/lib/api";
 import { getDict } from "@/lib/dict";
 import { isLang } from "@/lib/i18n";
 import { pageMeta } from "@/lib/seo";
@@ -21,10 +23,11 @@ export default async function OfeirPage({ params, searchParams }: PageProps<"/[l
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const t = getDict(lang);
-  const jeans = await getProducts(lang, { universe: "ofeir", category: "ofeir-jeans", per_page: 4, facets: 0 });
+  const [jeans, rubric] = await Promise.all([getProducts(lang, { category: "ofeir-legacy/jeans-homme", per_page: 4, facets: 0 }), resolvePath(lang, "ofeir-legacy")]);
 
   return (
     <div className="bg-ink text-ivory">
+      <TrackView kind="category" path="ofeir-legacy" />
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 opacity-30" style={{ background: "radial-gradient(circle at 70% 30%, #c9a24a44, transparent 50%)" }} />
         <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 lg:grid-cols-2 lg:py-24">
@@ -56,6 +59,7 @@ export default async function OfeirPage({ params, searchParams }: PageProps<"/[l
 
       <section id="collection" className="mx-auto max-w-7xl scroll-mt-32 px-6 py-14">
         <h2 className="mb-8 font-display text-3xl font-bold">{t.ofeir.collection}</h2>
+        {rubric.type === "category" && <SubNav lang={lang} t={t} items={rubric.category.children} dark />}
         <Catalog lang={lang} t={t} path="/ofeir-legacy" preset={{ universe: "ofeir" }} searchParams={await searchParams} dark />
       </section>
 
@@ -65,7 +69,7 @@ export default async function OfeirPage({ params, searchParams }: PageProps<"/[l
             <h2 className="font-display text-3xl font-bold">{t.ofeir.pro}</h2>
             <p className="mt-3 text-ivory/75">{t.ofeir.proText}</p>
           </div>
-          <QuoteForm t={t} kind="ofeir" />
+          <QuoteForm t={t} lang={lang} kind="ofeir" />
         </div>
       </section>
     </div>

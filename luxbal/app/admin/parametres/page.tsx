@@ -49,7 +49,7 @@ const l3 = (v: unknown): L3 => {
   return { fr: str(o.fr), en: str(o.en), ar: str(o.ar) };
 };
 
-const HANDLED = ["contact", "bank", "socials", "wholesale_min_kg", "announcement"];
+const HANDLED = ["contact", "bank", "socials", "wholesale_min_kg", "announcement", "pricing_priority"];
 
 export default function SettingsPage() {
   return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Currency } from "@/lib/types";
 
@@ -19,6 +20,7 @@ const readCookie = () => document.cookie.split("; ").find((c) => c.startsWith(`$
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [code, setCodeState] = useState("MAD");
+  const router = useRouter();
 
   useEffect(() => {
     const saved = readCookie();
@@ -43,10 +45,11 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       setCode: (c) => {
         document.cookie = `${COOKIE}=${c}; path=/; max-age=31536000; samesite=lax`;
         setCodeState(c);
+        router.refresh(); // le filtre de prix suit la devise choisie
       },
       convert: (mad) => (current && current.code !== "MAD" ? mad * current.rate : null),
     };
-  }, [code, currencies]);
+  }, [code, currencies, router]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

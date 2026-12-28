@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import pg from "pg";
 import { PGlite } from "@electric-sql/pglite";
 import { SCHEMA } from "./schema.ts";
@@ -63,6 +64,32 @@ export function createDb(opts: { url?: string; dataDir?: string; memory?: boolea
   return pgliteDb(opts.memory ? undefined : opts.dataDir);
 }
 
+/** Verrou commun aux migrations : plusieurs instances serverless peuvent démarrer en même temps. */
+export const MIGRATION_LOCK = 727274;
+
+export async function getState(q: Queryable, key: string): Promise<string | null> {
+  const { rows } = await q.query(`SELECT value FROM schema_state WHERE key = $1`, [key]);
+  return rows[0]?.value ?? null;
+}
+
+export const setState = (q: Queryable, key: string, value: string) =>
+  q.query(
+    `INSERT INTO schema_state (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, applied_at = now()`,
+    [key, value],
+  );
+
+/**
+ * Applique le schéma s'il a changé depuis le dernier démarrage. L'empreinte évite de rejouer
+ * les ALTER TABLE (qui verrouillent les tables) à chaque démarrage à froid.
+ */
 export async function migrate(db: Db) {
-  await db.exec(SCHEMA);
+  const version = createHash("sha256").update(SCHEMA).digest("hex").slice(0, 16);
+  const exists = await db.query(`SELECT to_regclass('schema_state') IS NOT NULL AS ok`);
+  if (exists.rows[0].ok && (await getState(db, "schema")) === version) return;
+  // Script multi-instructions = une seule transaction : le verrou tient jusqu'à la fin
+  await db.exec(
+    `SELECT pg_advisory_xact_lock(${MIGRATION_LOCK});\n${SCHEMA}
+     INSERT INTO schema_state (key, value) VALUES ('schema', '${version}')
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, applied_at = now();`,
+  );
 }

@@ -1,5 +1,6 @@
 import type { Db } from "../db/index.ts";
 import { config } from "../lib/config.ts";
+import { syncVariants } from "./catalog.ts";
 
 /**
  * Connecteur TAJER (logiciel de gestion de stock).
@@ -36,12 +37,24 @@ export async function syncTajer(db: Db) {
     let updated = 0;
     let unknown = 0;
     for (const it of items) {
+      // Stock suivi par taille ou couleur : la référence TAJER est celle de la variante
+      const v = await db.query(`UPDATE product_variants SET quantity = $2 WHERE sku <> '' AND sku = $1 RETURNING product_id`, [it.sku, it.quantity]);
+      if (v.rows[0]) {
+        await syncVariants(db, v.rows[0].product_id);
+        await db.query(
+          `UPDATE products SET status = CASE WHEN status = 'available' AND quantity <= 0 THEN 'sold' WHEN status = 'sold' AND quantity > 0 THEN 'available' ELSE status END,
+             updated_at = now() WHERE id = $1`,
+          [v.rows[0].product_id],
+        );
+        updated++;
+        continue;
+      }
       const r = await db.query(
         `UPDATE products SET quantity = $2,
            status = CASE WHEN status = 'available' AND $2 <= 0 THEN 'sold'
                          WHEN status = 'sold' AND $2 > 0 THEN 'available' ELSE status END,
            updated_at = now()
-         WHERE sku = $1 OR tajer_id = $1 RETURNING id`,
+         WHERE (sku = $1 OR tajer_id = $1) AND NOT EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id) RETURNING id`,
         [it.sku, it.quantity],
       );
       if (r.rows.length) updated++;
