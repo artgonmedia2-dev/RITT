@@ -6,7 +6,7 @@ import { HttpError, notFound, parse } from "../lib/http.ts";
 import { sendMail } from "../lib/mail.ts";
 import { LANGS, makeNumber, numeric } from "../lib/util.ts";
 import { quoteSummary, waLink } from "../lib/whatsapp.ts";
-import { getSettings } from "../services/catalog.ts";
+import { getSettings, publicBank } from "../services/catalog.ts";
 import { categoryCounts, loadTaxonomy } from "../services/taxonomy.ts";
 
 const langOf = (v: unknown) => ((LANGS as readonly string[]).includes(String(v)) ? String(v) : "fr");
@@ -43,7 +43,7 @@ export function contentRouter(db: Db) {
 
   r.get("/settings", async (_req, res) => {
     const { pricing_priority: _private, ...s } = await getSettings(db);
-    res.json({ ...s, wholesale_min_kg: s.wholesale_min_kg ?? config.wholesaleMinKg });
+    res.json({ ...s, bank: publicBank(s.bank), wholesale_min_kg: s.wholesale_min_kg ?? config.wholesaleMinKg });
   });
 
   r.get("/pages/:slug", async (req, res) => {

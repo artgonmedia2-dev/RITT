@@ -230,6 +230,11 @@ function BankCard({ initial, ...p }: CardProps & { initial: unknown }) {
   return (
     <Card title="Coordonnées bancaires (virement)">
       <p className="mb-3 text-xs text-navy/55">Communiquées au client après chaque commande (page de confirmation et e-mail).</p>
+      {!/\d/.test(b.rib) && !/\d/.test(b.iban) && (
+        <p className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+          RIB et IBAN vides : vos clients lisent « Nos coordonnées bancaires vous seront envoyées sur WhatsApp ». Envoyez-les vous-même après chaque commande, ou remplissez l&apos;un des deux ici.
+        </p>
+      )}
       <FormGrid>
         <TextInput label="Titulaire" value={b.holder} onChange={(v) => setB({ ...b, holder: v })} disabled={ro} />
         <TextInput label="Banque" value={b.bank} onChange={(v) => setB({ ...b, bank: v })} disabled={ro} />

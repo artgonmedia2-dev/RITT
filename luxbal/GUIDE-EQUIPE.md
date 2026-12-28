@@ -75,6 +75,7 @@ Ne donnez jamais un numéro de commande à quelqu'un qui ne peut pas dire ce qu'
 
 ## 7. Avant de mettre en ligne
 
+- Remplir le RIB ou l'IBAN dans **Paramètres → Coordonnées bancaires**. En attendant, le client lit « Nos coordonnées bancaires vous seront envoyées sur WhatsApp » : c'est à vous de les lui envoyer après chaque commande.
 - Remplacer les dessins de démonstration par de vraies photos.
 - Vérifier les cinq produits d'exemple pour professionnels (références `LB-K-…` et `LB-L-…`), livrés en brouillon : à adapter ou à désactiver.
 - Relire les traductions arabes et anglaises des nouveaux rayons.
