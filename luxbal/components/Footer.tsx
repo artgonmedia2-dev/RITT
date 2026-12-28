@@ -85,7 +85,7 @@ export default function Footer({ lang, t, menu, settings }: { lang: Lang; t: Dic
           ["/vente-en-gros", t.nav.wholesale],
           ["/export-distribution", t.nav.export],
           ["/demande-devis", t.menu.quoteList],
-          ["/compte", t.pro.openAccount],
+          ["/compte?pro=1", t.pro.openAccount],
           ["/a-propos", t.nav.about],
           ["/journal", t.nav.journal],
           ["/contact", t.nav.contact],

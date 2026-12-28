@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/client";
 import type { Dict } from "@/lib/dict";
@@ -32,6 +33,7 @@ export function CompanyFields({ t, lang, value }: { t: Dict; lang: Lang; value?:
 /** Espace professionnel du client : demande d'ouverture, statut, devis et réponses aux offres. */
 export default function ProAccount({ user, lang, t, onChange }: { user: Account; lang: Lang; t: Dict; onChange: () => Promise<unknown> }) {
   const p = t.pro;
+  const asPro = useSearchParams().get("pro") === "1";
   const [quotes, setQuotes] = useState<ClientQuote[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,7 +78,7 @@ export default function ProAccount({ user, lang, t, onChange }: { user: Account;
           <p className="mt-2 text-sm text-navy/75">{user.pro_status === "pending" ? p.pending : user.pro_status === "refused" ? p.refused : p.intro}</p>
         )}
         {canApply && (
-          <details className="mt-4" open={user.pro_status === "refused"}>
+          <details className="mt-4" open={user.pro_status === "refused" || asPro}>
             <summary className="cursor-pointer text-sm font-semibold text-gold-deep">{p.openAccount}</summary>
             <form onSubmit={apply} className="mt-4 space-y-3">
               <CompanyFields t={t} lang={lang} value={user.company} />

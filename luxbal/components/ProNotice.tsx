@@ -18,7 +18,7 @@ export default function ProNotice({ lang, t }: { lang: Lang; t: Dict }) {
       </div>
       <div className="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider">
         {!pro && user?.pro_status !== "pending" && (
-          <Link href={href(lang, "/compte")} className="bg-gold-gradient rounded-full px-5 py-2.5 text-navy">
+          <Link href={href(lang, "/compte?pro=1")} className="bg-gold-gradient rounded-full px-5 py-2.5 text-navy">
             {t.pro.openAccount}
           </Link>
         )}

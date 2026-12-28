@@ -194,7 +194,7 @@ export default function AddToCart({ p, lang, t, whatsapp, url, dark = false }: {
       {inStock && !pro && !canBuy && (
         <p className={`rounded-lg p-4 text-sm ${dark ? "bg-white/5" : "bg-ivory ring-1 ring-gold/20"}`}>
           {t.offer.proRequired}{" "}
-          <Link href={href(lang, "/compte")} className="font-semibold underline underline-offset-2">
+          <Link href={href(lang, "/compte?pro=1")} className="font-semibold underline underline-offset-2">
             {t.offer.openPro}
           </Link>
         </p>

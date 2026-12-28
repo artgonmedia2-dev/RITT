@@ -10,7 +10,7 @@ import { useResource } from "@/components/admin/hooks";
 import { useToast } from "@/components/admin/Toast";
 import { Badge, Button, Card, Checkbox, ErrorBox, Loading, Notice, NumberInput, PageHeader, Select, StatusBadge, TextArea, TextInput } from "@/components/admin/ui";
 import { errorMessage } from "@/lib/admin/api";
-import { dateTime, entries, HISTORY_EVENT, labelFor, money, ORDER_STATUS, PAYMENT_STATUS, waLink } from "@/lib/admin/format";
+import { dateTime, entries, HISTORY_EVENT, labelFor, money, ORDER_STATUS, PAYMENT_STATUS, qtyUnit, waLink } from "@/lib/admin/format";
 import type { HistoryEvent, Order, OrderStatus, PaymentStatus } from "@/lib/admin/types";
 
 export default function OrderDetailPage() {
@@ -196,10 +196,12 @@ function OrderDetail() {
                     <p className="text-[11px] text-navy/55">
                       <span className="font-mono">{it.sku}</span>
                       {it.size && <> · Taille {it.size}</>}
+                      {it.color && <> · {it.color}</>}
+                      {it.model && <> · {it.model}</>}
                     </p>
                   </div>
                   <span className="whitespace-nowrap tabular-nums text-navy/70">
-                    {it.qty} × {money(it.unit_price)}
+                    {it.unit && it.unit !== "piece" ? qtyUnit(it.qty, it.unit) : it.qty} × {money(it.unit_price)}
                   </span>
                   <span className="w-28 whitespace-nowrap text-right font-medium tabular-nums">{money(it.qty * it.unit_price)}</span>
                 </li>

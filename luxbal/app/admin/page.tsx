@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { RequireArea } from "@/components/admin/AdminShell";
 import { useAuth } from "@/components/admin/AuthProvider";
 import { useResource } from "@/components/admin/hooks";
-import { Card, Empty, ErrorBox, Loading, PageHeader, StatusBadge, Table, Td } from "@/components/admin/ui";
-import { dateTime, entries, money, ORDER_STATUS, PAYMENT_STATUS, PRODUCT_STATUS, QUOTE_STATUS, UNIVERSE, labelFor } from "@/lib/admin/format";
+import { Card, Empty, ErrorBox, Loading, PageHeader, StatusBadge, Table, Tabs, Td } from "@/components/admin/ui";
+import { dateTime, entries, money, ORDER_STATUS, PAYMENT_STATUS, PRODUCT_STATUS, qtyUnit, QUOTE_STATUS, UNIVERSE, labelFor } from "@/lib/admin/format";
 import { can } from "@/lib/admin/roles";
-import type { Stats } from "@/lib/admin/types";
+import type { Stats, ViewStats } from "@/lib/admin/types";
 
 function Kpi({ label, value, sub, highlight, href }: { label: string; value: React.ReactNode; sub?: React.ReactNode; highlight?: boolean; href?: string }) {
   const body = (
@@ -48,6 +48,26 @@ export default function DashboardPage() {
     <RequireArea area="dashboard">
       <Dashboard />
     </RequireArea>
+  );
+}
+
+/** Pages les plus consultées, comptées sans cookie ni donnée personnelle. */
+function Views() {
+  const [kind, setKind] = useState<"products" | "categories" | "collections">("products");
+  const { data, error, loading, reload } = useResource<ViewStats>("/api/admin/views?days=30");
+  return (
+    <Card title="Pages les plus vues — 30 derniers jours">
+      <Tabs
+        value={kind}
+        onChange={setKind}
+        tabs={[
+          { value: "products", label: "Produits" },
+          { value: "categories", label: "Catégories" },
+          { value: "collections", label: "Saisons et collections" },
+        ]}
+      />
+      {error ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <Loading /> : <Bars rows={(data?.[kind] ?? []).map((v) => ({ label: <span title={v.name}>{v.name}</span>, n: v.views }))} />}
+    </Card>
   );
 }
 
@@ -108,6 +128,14 @@ function Dashboard() {
               href={showOrders ? "/admin/devis?status=received" : undefined}
             />
           </div>
+          {!!data.pro_pending && showOrders && (
+            <Link href="/admin/clients-pro" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:border-gold">
+              <span>
+                <strong>{data.pro_pending}</strong> demande(s) de compte professionnel à valider
+              </span>
+              <span className="font-medium underline">Examiner</span>
+            </Link>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card title="Commandes par statut">
@@ -128,7 +156,7 @@ function Dashboard() {
             <Card title="Produits par univers">
               <Bars rows={entries(UNIVERSE).map(([k, l]) => ({ label: l, n: agg.prodUniverse[k] ?? 0 }))} />
             </Card>
-            <Card title="Stock faible (≤ 2, hors pièces uniques)" padded={false}>
+            <Card title="Stock limité (hors pièces uniques)" padded={false}>
               {data.low_stock.length === 0 ? (
                 <Empty>Aucun article en stock faible.</Empty>
               ) : (
@@ -142,13 +170,15 @@ function Dashboard() {
                       ) : (
                         <span className="truncate">{p.i18n?.fr?.name || p.sku}</span>
                       )}
-                      <span className={`tabular-nums font-semibold ${p.quantity === 0 ? "text-red-700" : "text-amber-700"}`}>{p.quantity}</span>
+                      <span className={`tabular-nums font-semibold ${p.quantity === 0 ? "text-red-700" : "text-amber-700"}`}>{qtyUnit(p.quantity, p.sale_unit)}</span>
                     </li>
                   ))}
                 </ul>
               )}
             </Card>
           </div>
+
+          {(showCatalog || can(user?.role, "content")) && <Views />}
 
           <Card title="Dernières commandes" padded={false} actions={showOrders ? <Link href="/admin/commandes" className="text-xs text-gold-deep hover:underline">Tout voir →</Link> : undefined}>
             {data.recent_orders.length === 0 ? (

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { errorMessage } from "@/lib/admin/api";
 import { useApi } from "./AuthProvider";
+import { moved, MoveButtons } from "./catalog";
 import { useConfirm } from "./Confirm";
 import { useResource } from "./hooks";
 import { useToast } from "./Toast";
@@ -10,13 +11,20 @@ import { Button, Card, Empty, ErrorBox, Loading, Modal, Table, Td } from "./ui";
 
 export interface CrudColumn<T> {
   head: string;
-  cell: (row: T) => React.ReactNode;
+  /** `reload` recharge la liste après une action faite depuis la cellule. */
+  cell: (row: T, reload: () => void) => React.ReactNode;
   className?: string;
 }
 
 export interface CrudPanelProps<T, D> {
   /** Chemin de collection, ex. /api/admin/banners */
   path: string;
+  /** Filtre ajouté à la lecture de la liste, ex. ?type=brand */
+  query?: string;
+  /** Affiche les flèches ↑ ↓ ; l'ordre est envoyé à `${path}/reorder` */
+  sortable?: boolean;
+  /** Précision ajoutée à la confirmation de suppression */
+  removeNote?: (row: T) => React.ReactNode;
   /** Libellé du bouton de création, ex. « Nouvelle bannière » */
   newLabel: string;
   keyOf: (row: T) => string | number;
@@ -42,11 +50,26 @@ export default function CrudPanel<T, D>(p: CrudPanelProps<T, D>) {
   const api = useApi();
   const toast = useToast();
   const confirm = useConfirm();
-  const { data, error, loading, reload } = useResource<T[]>(p.path);
+  const { data, error, loading, reload } = useResource<T[]>(p.path + (p.query ?? ""));
   const [draft, setDraft] = useState<D | null>(null);
   const [existing, setExisting] = useState<T | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const ids = (data ?? []).map((r) => Number(p.keyOf(r)));
+
+  const move = async (row: T, delta: -1 | 1) => {
+    const next = moved(ids, Number(p.keyOf(row)), delta);
+    if (!next) return;
+    setSaving(true);
+    try {
+      await api.post(`${p.path}/reorder`, { ids: next });
+      reload();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const open = (row?: T) => {
     setFormError(null);
@@ -78,7 +101,7 @@ export default function CrudPanel<T, D>(p: CrudPanelProps<T, D>) {
   };
 
   const remove = async (row: T) => {
-    const ok = await confirm({ title: "Supprimer", message: <>Supprimer définitivement « {p.describe(row)} » ? Cette action est irréversible.</>, confirmLabel: "Supprimer" });
+    const ok = await confirm({ title: "Supprimer", message: <>Supprimer définitivement « {p.describe(row)} » ? {p.removeNote?.(row) ?? "Cette action est irréversible."}</>, confirmLabel: "Supprimer" });
     if (!ok) return;
     try {
       await api.del(`${p.path}/${encodeURIComponent(String(p.keyOf(row)))}`);
@@ -108,12 +131,17 @@ export default function CrudPanel<T, D>(p: CrudPanelProps<T, D>) {
         ) : !data?.length ? (
           <Empty>{p.emptyText ?? "Aucun élément."}</Empty>
         ) : (
-          <Table head={[...p.columns.map((c) => c.head), ""]}>
-            {data.map((row) => (
+          <Table head={[...(p.sortable ? ["Ordre"] : []), ...p.columns.map((c) => c.head), ""]}>
+            {data.map((row, n) => (
               <tr key={p.keyOf(row)} className="hover:bg-cream/50">
+                {p.sortable && (
+                  <Td className="w-16">
+                    <MoveButtons label={p.describe(row)} first={n === 0} last={n === data.length - 1} onMove={(d) => move(row, d)} disabled={saving} />
+                  </Td>
+                )}
                 {p.columns.map((c, i) => (
                   <Td key={i} className={c.className}>
-                    {c.cell(row)}
+                    {c.cell(row, reload)}
                   </Td>
                 ))}
                 <Td className="whitespace-nowrap text-right">

@@ -113,6 +113,24 @@ export function adminProRouter(db: Db) {
   });
 
   // ---------- Conditions tarifaires ----------
+  /** Produits et catégories proposés dans le formulaire de tarif (le rôle « commandes » n'a pas accès au catalogue complet). */
+  r.get("/pricing-targets", guard, async (req, res) => {
+    const q = parse(z.object({ q: z.string().trim().max(80).default("") }), req.query);
+    const [products, tx] = await Promise.all([
+      db.query(
+        `SELECT id, sku, i18n->'fr'->>'name' AS name, sale_unit, price FROM products
+         WHERE status <> 'archived' AND (sku ILIKE $1 OR i18n->'fr'->>'name' ILIKE $1) ORDER BY id DESC LIMIT 20`,
+        [`%${q.q}%`],
+      ),
+      loadTaxonomy(db),
+    ]);
+    const categories = tx
+      .all()
+      .filter((c) => !c.link)
+      .map((c) => ({ id: c.id, label: tx.trail(c).map((x) => x.name.fr || x.slug).join(" › ") }))
+      .sort((a, b) => a.label.localeCompare(b.label, "fr"));
+    res.json({ products: products.rows.map((p) => numeric(p, ["price"])), categories });
+  });
   const RULES = `SELECT r.*, r.starts_on::text AS starts_on, r.ends_on::text AS ends_on, u.name AS user_name, u.email AS user_email, u.company->>'name' AS company_name, g.name AS group_name,
       p.sku AS product_sku, p.i18n->'fr'->>'name' AS product_name, p.sale_unit, c.path AS category_path
     FROM price_rules r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN customer_groups g ON g.id = r.group_id

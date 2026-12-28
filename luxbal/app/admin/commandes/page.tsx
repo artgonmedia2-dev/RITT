@@ -98,7 +98,7 @@ function OrderList() {
                       <div className="text-[11px] text-navy/50">{o.email}</div>
                     </Td>
                     <Td className="text-xs">{o.customer?.country}</Td>
-                    <Td className="tabular-nums">{o.items.reduce((n, i) => n + i.qty, 0)}</Td>
+                    <Td className="tabular-nums">{o.items.length}</Td>
                     <Td className="whitespace-nowrap tabular-nums">
                       {money(o.total)}
                       {o.shipping_to_confirm && (

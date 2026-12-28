@@ -123,7 +123,7 @@ export function MegaMenu({ lang, t, items, collections, isActive }: Props) {
 
   return (
     <nav ref={root} className="relative hidden border-t border-gold/15 lg:block" aria-label={t.nav.menu} onMouseLeave={() => later(null, 200)}>
-      <ul className="mx-auto flex max-w-7xl items-center justify-center gap-x-4 px-6 text-[13px] font-medium xl:gap-x-6">
+      <ul className="mx-auto flex max-w-7xl items-center justify-center gap-x-1.5 whitespace-nowrap px-4 text-xs font-medium xl:gap-x-6 xl:px-6 xl:text-[13px]">
         {items.map((n) => entry(String(n.id), n.label, n.href, !!n.gold, panelOf(n)))}
         {collections.length > 0 &&
           entry(

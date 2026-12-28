@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/client";
 import type { Dict } from "@/lib/dict";
@@ -14,11 +15,13 @@ const input = "w-full rounded-md border border-gold/40 bg-white px-3 py-2.5 text
 
 export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
   const a = t.account;
+  // Lien « Ouvrir un compte professionnel » : formulaire société directement ouvert
+  const asPro = useSearchParams().get("pro") === "1";
   const { user, ready, refresh, logout } = useAccount();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">(asPro ? "register" : "login");
   const [msg, setMsg] = useState("");
-  const [company, setCompany] = useState(false);
+  const [company, setCompany] = useState(asPro);
 
   const userId = user?.id;
   useEffect(() => {
@@ -68,9 +71,9 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
           ))}
         </div>
         <form onSubmit={auth} className="space-y-3" key={mode}>
-          {mode === "register" && <input name="name" required minLength={2} placeholder={a.name} className={input} autoComplete="name" />}
-          <input name="email" type="email" required placeholder={a.email} className={input} autoComplete="email" />
-          {mode === "register" && <input name="phone" type="tel" placeholder={a.phone} className={input} autoComplete="tel" />}
+          {mode === "register" && <input name="name" required minLength={2} placeholder={a.name} aria-label={a.name} className={input} autoComplete="name" />}
+          <input name="email" type="email" required placeholder={a.email} aria-label={a.email} className={input} autoComplete="email" />
+          {mode === "register" && <input name="phone" type="tel" placeholder={a.phone} aria-label={a.phone} className={input} autoComplete="tel" />}
           {mode === "register" && (
             <label className="flex items-start gap-2 rounded-md bg-gold/10 p-3 text-sm">
               <input type="checkbox" checked={company} onChange={(e) => setCompany(e.target.checked)} className="mt-1 accent-[#c9a24a]" />
@@ -79,7 +82,7 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
           )}
           {mode === "register" && company && <CompanyFields t={t} lang={lang} />}
           {mode !== "forgot" && (
-            <input name="password" type="password" required minLength={mode === "register" ? 8 : 1} placeholder={`${a.password}${mode === "register" ? ` (${a.passwordHint})` : ""}`} className={input} autoComplete={mode === "register" ? "new-password" : "current-password"} />
+            <input name="password" type="password" required minLength={mode === "register" ? 8 : 1} placeholder={`${a.password}${mode === "register" ? ` (${a.passwordHint})` : ""}`} aria-label={a.password} className={input} autoComplete={mode === "register" ? "new-password" : "current-password"} />
           )}
           <button className="bg-gold-gradient w-full rounded-full py-3 text-sm font-bold uppercase text-navy">
             {mode === "login" ? a.login : mode === "register" ? a.register : a.sendReset}
