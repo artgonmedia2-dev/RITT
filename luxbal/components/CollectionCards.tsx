@@ -16,9 +16,11 @@ export default function CollectionCards({ lang, t, items }: { lang: Lang; t: Dic
               {c.featured && <span className="mb-2 block text-[10px] font-bold uppercase tracking-wider">{t.menu.featured}</span>}
               <span className="block font-display text-2xl font-bold">{c.name}</span>
               <span className="mt-1 block text-sm opacity-80">{c.description}</span>
-              <span className="mt-3 block text-xs font-semibold opacity-80">
-                {c.product_count} {t.menu.pieces}
-              </span>
+              {c.product_count > 0 && (
+                <span className="mt-3 block text-xs font-semibold opacity-80">
+                  {c.product_count} {t.menu.pieces}
+                </span>
+              )}
             </span>
           </Link>
         </li>

@@ -153,7 +153,7 @@ const fr = {
   menu: {
     collections: "Collections", collectionsIntro: "Une même pièce peut appartenir à plusieurs saisons, sans quitter son rayon d'origine.", viewAll: "Tout voir", bySeason: "Par saison",
     featured: "Collection à la une", explore: "Découvrir la collection", subcategories: "Affiner par rayon", quoteList: "Ma demande de devis", more: "Et aussi",
-    emptyTitle: "Bientôt disponible", emptyText: "Cette rubrique se remplit au fil des arrivages. En attendant, voici d'autres rayons.",
+    emptyTitle: "Bientôt disponible", emptyText: "Cette rubrique se remplit au fil des arrivages. Écrivez-nous sur WhatsApp pour connaître les pièces à venir.",
     openSub: "Ouvrir le sous-menu", pieces: "articles",
   },
   filters: {
@@ -338,7 +338,7 @@ const en: Dict = {
   menu: {
     collections: "Collections", collectionsIntro: "The same piece can belong to several seasons without leaving its own department.", viewAll: "View all", bySeason: "By season",
     featured: "Featured collection", explore: "Explore the collection", subcategories: "Refine by department", quoteList: "My quote request", more: "More",
-    emptyTitle: "Coming soon", emptyText: "This section fills up as new stock arrives. In the meantime, here are other departments.",
+    emptyTitle: "Coming soon", emptyText: "This section fills up as new stock arrives. Message us on WhatsApp to find out what is coming.",
     openSub: "Open submenu", pieces: "items",
   },
   filters: {
@@ -519,7 +519,7 @@ const ar: Dict = {
   menu: {
     collections: "المجموعات", collectionsIntro: "يمكن للقطعة نفسها أن تنتمي إلى عدة مواسم دون أن تغادر قسمها الأصلي.", viewAll: "عرض الكل", bySeason: "حسب الموسم",
     featured: "المجموعة المميزة", explore: "اكتشف المجموعة", subcategories: "تصفية حسب القسم", quoteList: "طلب عرض السعر", more: "المزيد",
-    emptyTitle: "قريباً", emptyText: "يمتلئ هذا القسم مع وصول البضائع الجديدة. في انتظار ذلك، إليك أقسام أخرى.",
+    emptyTitle: "قريباً", emptyText: "يمتلئ هذا القسم مع وصول البضائع الجديدة. راسلنا عبر واتساب لمعرفة القطع القادمة.",
     openSub: "فتح القائمة الفرعية", pieces: "قطعة",
   },
   filters: {

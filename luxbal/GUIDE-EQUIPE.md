@@ -76,6 +76,6 @@ Ne donnez jamais un numéro de commande à quelqu'un qui ne peut pas dire ce qu'
 ## 7. Avant de mettre en ligne
 
 - Remplir le RIB ou l'IBAN dans **Paramètres → Coordonnées bancaires**. En attendant, le client lit « Nos coordonnées bancaires vous seront envoyées sur WhatsApp » : c'est à vous de les lui envoyer après chaque commande.
-- Remplacer les dessins de démonstration par de vraies photos.
+- Ajouter vos vrais produits. Les 21 produits d'exemple (`LB-H-…`, `LB-F-…`, `LB-E-…`, `LB-A-…`, `OF-…`) sont en **brouillon** : les clients ne les voient pas. Pour en réutiliser un, remplacez son dessin par une vraie photo, corrigez le prix et la description, puis passez-le en « Publié ».
 - Vérifier les cinq produits d'exemple pour professionnels (références `LB-K-…` et `LB-L-…`), livrés en brouillon : à adapter ou à désactiver.
 - Relire les traductions arabes et anglaises des nouveaux rayons.
