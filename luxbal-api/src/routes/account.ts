@@ -4,9 +4,9 @@ import type { Db } from "../db/index.ts";
 import { checkPassword, hashPassword, requireUser, signToken, type SessionUser } from "../lib/auth.ts";
 import { config } from "../lib/config.ts";
 import { HttpError, parse } from "../lib/http.ts";
-import { sendMail } from "../lib/mail.ts";
-import { token } from "../lib/util.ts";
-import { presentOrder } from "./orders.ts";
+import { mailConfigured, sendMail } from "../lib/mail.ts";
+import { LANGS, token, type Lang } from "../lib/util.ts";
+import { ACCOUNT_ORDERS, presentOrder } from "./orders.ts";
 
 const email = z.string().trim().toLowerCase().email();
 const password = z.string().min(8).max(200);
@@ -22,7 +22,28 @@ const publicUser = (u: Record<string, any>) => ({
   company: u.company ?? {},
   group_name: u.pro_status === "approved" ? (u.group_name ?? null) : null,
   created_at: u.created_at,
+  email_verified: !!u.email_verified_at,
+  /** false si aucun e-mail ne peut partir : le site ne propose alors que l'ajout par numéro de commande. */
+  can_verify_email: mailConfigured && !u.email_verified_at,
 });
+
+const VERIFY_MAIL: Record<Lang, { subject: string; text: (url: string) => string }> = {
+  fr: {
+    subject: "LUX BAL — Vérifiez votre e-mail",
+    text: (url) =>
+      `Pour voir dans votre compte les commandes passées sans compte avec cette adresse, connectez-vous puis ouvrez ce lien (valable 24 heures, une seule fois) :\n${url}\n\nVous n'avez rien demandé ? Ignorez ce message : aucune commande ne sera montrée.`,
+  },
+  en: {
+    subject: "LUX BAL — Verify your email",
+    text: (url) =>
+      `To see orders placed without an account using this address, sign in to your account and open this link (valid for 24 hours, single use):\n${url}\n\nDidn't ask for this? Ignore this message: no order will be shown.`,
+  },
+  ar: {
+    subject: "LUX BAL — تأكيد بريدك الإلكتروني",
+    text: (url) =>
+      `لرؤية الطلبات التي تمت بدون حساب بهذا العنوان، سجّل الدخول إلى حسابك ثم افتح هذا الرابط (صالح لمدة 24 ساعة ولمرة واحدة):\n${url}\n\nلم تطلب ذلك؟ تجاهل هذه الرسالة: لن يظهر أي طلب.`,
+  },
+};
 
 const companySchema = z.object({
   name: z.string().trim().min(2).max(160),
@@ -56,8 +77,8 @@ export function accountRouter(db: Db) {
       [b.email, await hashPassword(b.password), b.name, b.phone, b.company ? "pending" : "none", JSON.stringify(b.company ?? {})],
     );
     if (b.company) await notifyPro(rows[0], b.company);
-    // Les commandes passées sans compte ne sont pas rattachées ici : rien ne prouve encore que l'e-mail
-    // appartient à cette personne. Elle les ajoute avec leur numéro (POST /me/orders/link).
+    // Les commandes passées sans compte n'apparaissent pas encore : rien ne prouve que l'e-mail appartient à
+    // cette personne. Elle le vérifie (POST /me/verify-email) ou les ajoute avec leur numéro (POST /me/orders/link).
     const u = rows[0];
     res.status(201).json({ token: signToken(u as SessionUser), user: publicUser(u) });
   });
@@ -92,8 +113,9 @@ export function accountRouter(db: Db) {
     const b = parse(z.object({ token: z.string().min(10), password }), req.body);
     const { rows } = await db.query(
       // token_version : ferme les sessions déjà ouvertes, y compris celles d'une personne qui aurait
-      // créé le compte avec l'e-mail d'une autre
-      `UPDATE users SET password_hash = $2, reset_token = NULL, reset_expires = NULL, token_version = token_version + 1
+      // créé le compte avec l'e-mail d'une autre. Le lien ayant été reçu par e-mail, l'adresse est vérifiée.
+      `UPDATE users SET password_hash = $2, reset_token = NULL, reset_expires = NULL, token_version = token_version + 1,
+         email_verified_at = COALESCE(email_verified_at, now()), verify_token = NULL, verify_expires = NULL
        WHERE reset_token = $1 AND reset_expires > now() RETURNING id`,
       [b.token, await hashPassword(b.password)],
     );
@@ -103,6 +125,38 @@ export function accountRouter(db: Db) {
 
   r.get("/me", requireUser, async (req, res) => {
     res.json({ user: publicUser(await loadUser(req.user!.id)) });
+  });
+
+  /** Envoie un lien de vérification à usage unique ; un nouvel envoi annule le lien précédent. */
+  r.post("/me/verify-email", requireUser, async (req, res) => {
+    const b = parse(z.object({ lang: z.enum(LANGS).default("fr") }), req.body);
+    const t = token();
+    const { rows } = await db.query(
+      `UPDATE users SET verify_token = $2, verify_expires = now() + interval '24 hours' WHERE id = $1 AND email_verified_at IS NULL RETURNING email`,
+      [req.user!.id, t],
+    );
+    if (!rows[0]) throw new HttpError(409, "Votre e-mail est déjà vérifié");
+    const mail = VERIFY_MAIL[b.lang];
+    if (!(await sendMail(rows[0].email, mail.subject, mail.text(`${config.siteUrl}/${b.lang}/compte?verifier=${t}`)))) {
+      throw new HttpError(503, "L'e-mail n'a pas pu être envoyé");
+    }
+    res.json({ ok: true });
+  });
+  /**
+   * Le lien ne suffit pas, il faut aussi être connecté au compte : sinon, une personne inscrite avec l'e-mail
+   * d'une autre verrait ses commandes dès que celle-ci ouvrirait le lien reçu.
+   */
+  r.post("/me/verify-email/confirm", requireUser, async (req, res) => {
+    const b = parse(z.object({ token: z.string().min(10).max(200) }), req.body);
+    await db.query(
+      `UPDATE users SET email_verified_at = now(), verify_token = NULL, verify_expires = NULL
+       WHERE id = $1 AND verify_token = $2 AND verify_expires > now()`,
+      [req.user!.id, b.token],
+    );
+    // Rouvrir le lien une fois l'e-mail vérifié n'est pas une erreur
+    const u = await loadUser(req.user!.id);
+    if (!u.email_verified_at) throw new HttpError(400, "Lien invalide ou expiré");
+    res.json({ user: publicUser(u) });
   });
 
   /** Demande de compte professionnel : les tarifs ne s'ouvrent qu'après validation par l'équipe. */
@@ -180,12 +234,11 @@ export function accountRouter(db: Db) {
     const { internal_notes: _n, ...pub } = presentOrder(o);
     return pub;
   };
-  // Uniquement les commandes liées au compte : l'e-mail d'un compte n'est pas vérifié
   r.get("/me/orders", requireUser, async (req, res) => {
-    const { rows } = await db.query(`SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC`, [req.user!.id]);
+    const { rows } = await db.query(`SELECT o.* FROM orders o JOIN users u ON ${ACCOUNT_ORDERS} WHERE u.id = $1 ORDER BY o.created_at DESC`, [req.user!.id]);
     res.json(rows.map(clientOrder));
   });
-  /** Ajoute au compte une commande passée sans compte : même preuve que le suivi (numéro + e-mail de la commande). */
+  /** Ajoute au compte une commande passée sans compte, sans vérifier l'e-mail : même preuve que le suivi (numéro + e-mail de la commande). */
   r.post("/me/orders/link", requireUser, async (req, res) => {
     const b = parse(z.object({ number: z.string().trim().min(4).max(40) }), req.body);
     const { rows } = await db.query(

@@ -225,6 +225,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS group_id INT REFERENCES customer_grou
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pro_note TEXT NOT NULL DEFAULT '';        -- note interne
 ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;      -- augmenté pour fermer toutes les sessions ouvertes
 
+-- NULL = e-mail non vérifié : le cas de tous les comptes créés avant cette colonne
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verify_token TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verify_expires TIMESTAMPTZ;
+
 -- Catégories à plusieurs niveaux ; « path » = chemin d'URL complet (homme/jeans-pantalons)
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS path TEXT;
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;

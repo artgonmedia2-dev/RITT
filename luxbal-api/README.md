@@ -38,7 +38,7 @@ max_price, season, collection, channel, sale_unit, origin, availability, promo, 
 `GET /api/pages/:slug` · `GET /api/posts[/:slug]` · `GET /api/faqs` · `GET /api/banners` · `GET /api/currencies?country=` ·
 `GET /api/shipping-zones` · `GET /api/settings` · `POST /api/newsletter` · `GET /api/sitemap` · `GET /media/:id`.
 
-Compte : `POST /api/auth/register|login|forgot|reset` · `GET|PATCH /api/me` · `GET /api/me/orders` · `POST /api/me/orders/link` · `POST /api/me/pro`
+Compte : `POST /api/auth/register|login|forgot|reset` · `GET|PATCH /api/me` · `GET /api/me/orders` · `POST /api/me/orders/link` · `POST /api/me/verify-email[/confirm]` · `POST /api/me/pro`
 (demande de compte professionnel) · `GET /api/me/quotes` · `POST /api/me/quotes/:id/answer` · `POST /api/pricing` (tarifs du client connecté).
 
 Administration (`Authorization: Bearer …`) : `/api/admin/stats`, `/products` (et `/products/bulk`), `/categories`, `/collections`, `/attributes`, `/views`,
@@ -54,8 +54,17 @@ ni prix professionnel, ni prix export, ni règle de tarif.
 
 ## Comptes et commandes passées sans compte
 
-L'e-mail d'un compte n'est pas vérifié : il ne donne donc accès à rien. `GET /api/me/orders` ne renvoie que les commandes liées
-au compte ; une commande passée sans compte s'ajoute avec son numéro (`POST /api/me/orders/link`, e-mail identique exigé).
+Tant que l'e-mail d'un compte n'est pas vérifié (`users.email_verified_at` vide, le cas de tous les comptes au départ), il ne donne
+accès à rien : `GET /api/me/orders` ne renvoie que les commandes liées au compte. Une fois l'e-mail vérifié, les commandes passées
+sans compte avec cette adresse s'y ajoutent, anciennes et futures (condition unique : `ACCOUNT_ORDERS` dans `src/routes/orders.ts`).
+
+- `POST /api/me/verify-email` envoie un lien à usage unique, valable 24 h. `POST /api/me/verify-email/confirm` le valide, et exige
+  d'être **connecté au compte** : le lien seul ne suffit pas, sinon une personne inscrite avec l'e-mail d'une autre verrait ses
+  commandes dès que celle-ci ouvrirait le lien reçu.
+- Réinitialiser le mot de passe par e-mail vérifie aussi l'adresse.
+- Sans `SMTP_URL`, la vérification est impossible (`can_verify_email: false`, le site masque le bouton). Il reste le suivi par
+  numéro + e-mail et l'ajout au compte avec le numéro (`POST /api/me/orders/link`, e-mail identique exigé).
+
 Réinitialiser le mot de passe augmente `users.token_version`, ce qui ferme toutes les sessions ouvertes.
 
 ## Réservation & double vente

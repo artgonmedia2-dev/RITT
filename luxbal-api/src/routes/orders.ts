@@ -14,6 +14,12 @@ import { isRetail, lineWeight, quantityError } from "../services/units.ts";
 const ORDER_NUMERIC = ["subtotal", "shipping", "total"];
 export const presentOrder = (o: Record<string, any>): Record<string, any> => numeric(o, ORDER_NUMERIC);
 
+/**
+ * Commandes « o » d'un compte « u » : celles qui lui sont liées et, seulement une fois son e-mail vérifié,
+ * celles passées sans compte avec cet e-mail.
+ */
+export const ACCOUNT_ORDERS = `(o.user_id = u.id OR (o.user_id IS NULL AND u.email_verified_at IS NOT NULL AND lower(o.email) = u.email))`;
+
 const customerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(6).max(40),

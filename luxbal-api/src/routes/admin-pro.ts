@@ -9,6 +9,7 @@ import { numeric } from "../lib/util.ts";
 import { loadPriceContext, priceTiers, publicPrice } from "../services/pricing.ts";
 import { loadTaxonomy } from "../services/taxonomy.ts";
 import { crud } from "./crud.ts";
+import { ACCOUNT_ORDERS } from "./orders.ts";
 
 const PRO_STATUSES = ["none", "pending", "approved", "refused"] as const;
 
@@ -60,7 +61,7 @@ export function adminProRouter(db: Db) {
   // ---------- Clients ----------
   const CUSTOMER = `SELECT u.id, u.email, u.name, u.phone, u.pro_status, u.company, u.group_id, u.pro_note, u.created_at, g.name AS group_name,
       (SELECT count(*)::int FROM price_rules r WHERE r.user_id = u.id) AS rules_count,
-      (SELECT count(*)::int FROM orders o WHERE o.user_id = u.id) AS orders_count
+      (SELECT count(*)::int FROM orders o WHERE ${ACCOUNT_ORDERS}) AS orders_count
     FROM users u LEFT JOIN customer_groups g ON g.id = u.group_id`;
   r.get("/customers", guard, async (req, res) => {
     const q = parse(z.object({ pro_status: z.enum([...PRO_STATUSES, "any"]).optional(), q: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).default(1) }), req.query);

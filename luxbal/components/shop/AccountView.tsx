@@ -16,15 +16,21 @@ const input = "w-full rounded-md border border-gold/40 bg-white px-3 py-2.5 text
 export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
   const a = t.account;
   // Lien « Ouvrir un compte professionnel » : formulaire société directement ouvert
-  const asPro = useSearchParams().get("pro") === "1";
+  const params = useSearchParams();
+  const asPro = params.get("pro") === "1";
+  // Lien reçu par e-mail : il ne prend effet qu'une fois connecté au compte à vérifier
+  const verifyToken = params.get("verifier");
   const { user, ready, refresh, logout } = useAccount();
   const [orders, setOrders] = useState<Order[]>([]);
   const [mode, setMode] = useState<"login" | "register" | "forgot">(asPro ? "register" : "login");
   const [msg, setMsg] = useState("");
   const [company, setCompany] = useState(asPro);
   const [linkMsg, setLinkMsg] = useState("");
+  const [verifyMsg, setVerifyMsg] = useState("");
+  const [sending, setSending] = useState(false);
 
   const userId = user?.id;
+  const verified = !!user?.email_verified;
   useEffect(() => {
     if (!userId) return;
     let cancel = false;
@@ -32,7 +38,23 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
     return () => {
       cancel = true;
     };
-  }, [userId]);
+  }, [userId, verified]);
+
+  useEffect(() => {
+    if (!userId || !verifyToken) return;
+    let cancel = false;
+    apiFetch("/api/me/verify-email/confirm", { method: "POST", json: { token: verifyToken } }).then((r) => {
+      if (cancel) return;
+      setVerifyMsg(r.ok ? a.verifyDone : r.status === 400 ? a.verifyInvalid : t.common.error);
+      // Après une panne, le lien reste dans l'adresse : recharger la page suffit pour réessayer
+      if (!r.ok && r.status !== 400) return;
+      window.history.replaceState(null, "", href(lang, "/compte"));
+      if (r.ok) void refresh();
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [userId, verifyToken, lang, a, t, refresh]);
 
   const auth = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -59,7 +81,17 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
     if (r.ok) await refresh();
   };
 
-  // L'e-mail d'un compte n'est pas vérifié : le numéro prouve que la commande est bien au client
+  const sendVerification = async () => {
+    setVerifyMsg("");
+    setSending(true);
+    const r = await apiFetch("/api/me/verify-email", { method: "POST", json: { lang } });
+    setSending(false);
+    // Déjà vérifié, par exemple depuis un autre appareil
+    if (r.status === 409) return void refresh();
+    setVerifyMsg(r.ok ? a.verifySent : a.verifyFailed);
+  };
+
+  // Tant que l'e-mail n'est pas vérifié, le numéro prouve que la commande est bien au client
   const linkOrder = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -84,6 +116,7 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
             </button>
           ))}
         </div>
+        {verifyToken && <p className="mb-4 rounded-md bg-gold/10 p-3 text-sm">{a.verifyLogin}</p>}
         <form onSubmit={auth} className="space-y-3" key={mode}>
           {mode === "register" && <input name="name" required minLength={2} placeholder={a.name} aria-label={a.name} className={input} autoComplete="name" />}
           <input name="email" type="email" required placeholder={a.email} aria-label={a.email} className={input} autoComplete="email" />
@@ -135,15 +168,30 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
             ))}
           </ul>
         )}
-        <form onSubmit={linkOrder} className="mt-5 rounded-xl border border-gold/30 p-5">
-          <h3 className="font-semibold">{a.linkTitle}</h3>
-          <p className="mt-1 text-sm text-navy/70">{a.linkIntro}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <input name="number" required minLength={4} maxLength={40} placeholder="LB-20260101-ABC123" aria-label={t.track.number} dir="ltr" autoComplete="off" className="min-w-0 flex-1 basis-52 rounded-md border border-gold/40 bg-white px-3 py-2.5 font-mono text-sm uppercase placeholder:normal-case" />
-            <button className="rounded-full bg-navy px-6 py-2.5 text-xs font-bold uppercase text-ivory">{a.linkButton}</button>
+        {verified ? (
+          <p role="status" className="mt-5 text-sm empty:hidden">{verifyMsg}</p>
+        ) : (
+          <div className="mt-5 rounded-xl border border-gold/30 p-5">
+            <h3 className="font-semibold">{a.linkTitle}</h3>
+            {user.can_verify_email && (
+              <>
+                <p className="mt-1 text-sm text-navy/70">{a.verifyIntro}</p>
+                <button onClick={sendVerification} disabled={sending} className="mt-3 rounded-full bg-gold-gradient px-6 py-2.5 text-xs font-bold uppercase text-navy disabled:opacity-60">
+                  {a.verifyButton}
+                </button>
+              </>
+            )}
+            <p role="status" className="mb-5 mt-2 text-sm empty:hidden">{verifyMsg}</p>
+            <form onSubmit={linkOrder} className="mt-3">
+              <p className="text-sm text-navy/70">{a.linkIntro}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input name="number" required minLength={4} maxLength={40} placeholder="LB-20260101-ABC123" aria-label={t.track.number} dir="ltr" autoComplete="off" className="min-w-0 flex-1 basis-52 rounded-md border border-gold/40 bg-white px-3 py-2.5 font-mono text-sm uppercase placeholder:normal-case" />
+                <button className="rounded-full bg-navy px-6 py-2.5 text-xs font-bold uppercase text-ivory">{a.linkButton}</button>
+              </div>
+              <p role="status" className="mt-2 text-sm empty:hidden">{linkMsg}</p>
+            </form>
           </div>
-          <p role="status" className="mt-2 text-sm empty:hidden">{linkMsg}</p>
-        </form>
+        )}
         </div>
       </section>
       <aside className="h-fit rounded-xl bg-ivory p-6 ring-1 ring-gold/25">
@@ -164,6 +212,7 @@ export default function AccountView({ lang, t }: { lang: Lang; t: Dict }) {
             logout();
             setOrders([]);
             setLinkMsg("");
+            setVerifyMsg("");
           }}
           className="mt-5 text-xs underline"
         >

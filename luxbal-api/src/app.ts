@@ -24,7 +24,7 @@ export function buildApp(db: Db, opts: { rateLimit?: boolean } = {}): Express {
 
   if (opts.rateLimit !== false) {
     const strict = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
-    app.use(["/api/auth", "/api/quotes", "/api/checkout", "/api/newsletter", "/api/orders", "/api/me/orders/link"], strict);
+    app.use(["/api/auth", "/api/quotes", "/api/checkout", "/api/newsletter", "/api/orders", "/api/me/orders/link", "/api/me/verify-email"], strict);
     app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
   }
 

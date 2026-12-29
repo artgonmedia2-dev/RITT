@@ -87,6 +87,9 @@ export interface Account {
   pro_status: "none" | "pending" | "approved" | "refused";
   company: { name?: string; tax_id?: string; activity?: string; country?: string; city?: string; message?: string };
   group_name: string | null;
+  /** Absents d'une API plus ancienne. */
+  email_verified?: boolean;
+  can_verify_email?: boolean;
 }
 
 export interface ClientQuote {

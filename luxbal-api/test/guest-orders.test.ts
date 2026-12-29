@@ -90,6 +90,19 @@ describe("commandes passées sans compte", () => {
     assert.equal((await get(`/api/orders/track?number=${number}&email=autre@test.local`)).status, 404);
   });
 
+  it("sans envoi d'e-mails, le compte n'est pas vérifiable mais le suivi et l'ajout par numéro fonctionnent", async () => {
+    const email = "sansmail@test.local";
+    const number = await order(email);
+    const h = await register(email);
+    const { user } = (await get("/api/me", h)).body;
+    assert.deepEqual([user.email_verified, user.can_verify_email], [false, false]);
+    assert.equal((await post("/api/me/verify-email", { lang: "fr" }, h)).status, 503);
+    assert.deepEqual(await numbers(h), []);
+    assert.equal((await get(`/api/orders/track?number=${number}&email=${email}`)).status, 200);
+    assert.equal((await post("/api/me/orders/link", { number }, h)).status, 200);
+    assert.deepEqual(await numbers(h), [number]);
+  });
+
   it("limite les essais de numéros sur toutes les routes qui en acceptent un", async () => {
     const limited = buildApp(db);
     const h = await register("essais@test.local");

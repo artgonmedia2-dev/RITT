@@ -69,7 +69,12 @@ Une offre acceptée n'est pas une commande : confirmez avec le client le paiemen
 
 ## 6. Un client ne voit pas sa commande dans son compte
 
-Une commande passée **sans compte** n'apparaît pas toute seule : sinon, n'importe qui pourrait voir les commandes d'une autre personne en s'inscrivant avec son e-mail. Le client va dans **Mon compte → Mes commandes** et l'ajoute avec son numéro. L'e-mail du compte doit être celui de la commande ; sinon, il la retrouve dans « Suivre ma commande ».
+Une commande passée **sans compte** n'apparaît pas toute seule : sinon, n'importe qui pourrait voir les commandes d'une autre personne en s'inscrivant avec son e-mail. Le client va dans **Mon compte → Mes commandes**, puis au choix :
+
+- **Vérifier mon e-mail** : il reçoit un lien valable 24 heures, à ouvrir en étant connecté à son compte. Toutes ses commandes passées avec cette adresse apparaissent, y compris les prochaines. Le bouton n'est proposé que si l'envoi d'e-mails est configuré.
+- **Ajouter la commande avec son numéro**, sans vérification.
+
+Dans les deux cas, l'e-mail du compte doit être celui de la commande ; sinon, il la retrouve dans « Suivre ma commande ».
 
 Ne donnez jamais un numéro de commande à quelqu'un qui ne peut pas dire ce qu'il a acheté.
 
