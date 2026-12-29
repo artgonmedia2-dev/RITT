@@ -8,6 +8,8 @@ virement bancaire, devis gros & export, comptes clients, contenus, administratio
   En local et en test, une base PostgreSQL embarquée (**PGlite**) est utilisée automatiquement.
 - Le schéma (`src/db/schema.ts`) est appliqué au démarrage ; les données de départ (paramètres, catégories,
   zones de livraison, devises, pages, FAQ, articles et produits de démonstration) sont insérées si la base est vide.
+- Sur une base déjà en service, les corrections de données ne s'appliquent qu'une fois (`once` dans `src/db/seed.ts`,
+  clés de la table `schema_state`) : l'équipe peut ensuite modifier ces données sans qu'elles soient réécrites.
 
 ## Démarrer
 

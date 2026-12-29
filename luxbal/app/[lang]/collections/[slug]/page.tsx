@@ -39,12 +39,6 @@ export default async function CollectionPage({ params, searchParams }: PageProps
           path={`/collections/${slug}`}
           preset={{ collection: slug, ...(c?.kind === "season" ? { season: slug } : {}) }}
           searchParams={await searchParams}
-          empty={
-            <div className="py-16 text-center">
-              <p className="font-display text-2xl font-bold">{t.menu.emptyTitle}</p>
-              <p className="mx-auto mt-2 max-w-md opacity-70">{t.menu.emptyText}</p>
-            </div>
-          }
         />
       </div>
     </>

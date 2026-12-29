@@ -90,12 +90,8 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
           preset={{ category: c.path }}
           searchParams={await searchParams}
           dark={dark}
-          empty={
-            <div className="py-16 text-center">
-              <p className="font-display text-2xl font-bold">{t.menu.emptyTitle}</p>
-              <p className="mx-auto mt-2 max-w-md opacity-70">{t.menu.emptyText}</p>
-              <SubNav lang={lang} t={t} items={[...(parent ? [{ ...parent, product_count: 1, link: true }] : []), { name: t.nav.newArrivals, href: "/nouveautes", product_count: 1, link: true }]} dark={dark} center />
-            </div>
+          emptyLinks={
+            <SubNav lang={lang} t={t} items={[...(parent ? [{ ...parent, product_count: 1, link: true }] : []), { name: t.nav.newArrivals, href: "/nouveautes", product_count: 1, link: true }]} dark={dark} center />
           }
         />
       </div>

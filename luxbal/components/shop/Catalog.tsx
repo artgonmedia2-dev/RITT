@@ -33,7 +33,7 @@ export default async function Catalog({
   preset,
   searchParams,
   dark = false,
-  empty,
+  emptyLinks,
 }: {
   lang: Lang;
   t: Dict;
@@ -41,8 +41,8 @@ export default async function Catalog({
   preset: Record<string, string | number | boolean>;
   searchParams: SP;
   dark?: boolean;
-  /** Affiché quand la rubrique elle-même est vide (aucun filtre choisi). */
-  empty?: ReactNode;
+  /** Liens proposés sous le message quand la rubrique elle-même est vide (aucun filtre choisi). */
+  emptyLinks?: ReactNode;
 }) {
   const sel = Object.fromEntries(Object.entries(MULTI).map(([k, param]) => [k, many(searchParams[param])])) as Record<MultiKey, string[]>;
   const [min, max] = [one(searchParams.min_price), one(searchParams.max_price)];
@@ -178,7 +178,14 @@ export default async function Catalog({
   const pages = Array.from({ length: data.pages }, (_, i) => i + 1).filter((p) => p === 1 || p === data.pages || Math.abs(p - data.page) <= 2);
   const pageLink = (p: number) => link((u) => p > 1 && u.set("page", String(p)));
   const isEmptySection = data.total === 0 && chips.length === 0 && !q && !legacyCategory;
-  if (isEmptySection && empty) return empty;
+  if (isEmptySection)
+    return (
+      <div className="py-16 text-center">
+        <p className="font-display text-2xl font-bold">{t.menu.emptyTitle}</p>
+        <p className="mx-auto mt-2 max-w-md opacity-70">{t.menu.emptyText}</p>
+        {emptyLinks}
+      </div>
+    );
 
   const hasPrice = f?.filters?.includes("price") && f.price.max != null && (f.price.max !== f.price.min || !!min || !!max);
   return (

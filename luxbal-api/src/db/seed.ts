@@ -8,6 +8,8 @@ import { addRedirect, refreshPaths } from "../services/taxonomy.ts";
 
 const t = (fr: string, en: string, ar: string) => ({ fr, en, ar });
 
+const HOURS = t("Lun – Sam · 10h – 19h", "Mon – Sat · 10am – 7pm", "الإثنين – السبت · 10:00 – 19:00");
+
 const SETTINGS: Record<string, unknown> = {
   contact: {
     phones: [
@@ -17,7 +19,7 @@ const SETTINGS: Record<string, unknown> = {
     whatsapp: "212663616228",
     email: "contact@luxbal.com",
     address: t("Qorea, Sidi Maarouf 03 rue 06, Casablanca", "Qorea, Sidi Maarouf 03 street 06, Casablanca", "القريعة، سيدي معروف، زنقة 3، رقم 6، الدار البيضاء"),
-    hours: t("Lun – Sam · 10h – 19h", "Mon – Sat · 10am – 7pm", "الإثنين – السبت · 10:00 – 19:00"),
+    hours: HOURS,
     map_query: "Sidi Maarouf Casablanca",
   },
   socials: [
@@ -380,9 +382,45 @@ async function classifyDemo(q: Queryable, fresh: boolean) {
 
 /** Version des données installées : à changer uniquement pour une nouvelle migration de données. */
 const DATA_VERSION = "2026-12-27";
-const GUEST_ORDERS_FIX = "guest_orders_detached";
+
+/** Correction de données appliquée une seule fois par base, même si plusieurs instances démarrent ensemble. */
+async function once(db: Db, key: string, date: string, fix: (q: Queryable) => Promise<unknown>) {
+  if (await getState(db, key)) return;
+  await db.tx(async (q) => {
+    await q.query(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+    if (await getState(q, key)) return;
+    await fix(q);
+    await setState(q, key, date);
+  });
+}
+
+/**
+ * Passe les produits d'exemple en brouillon : un client pouvait commander un article qui n'existe pas.
+ * Réservés et vendus compris : une commande annulée les remettrait en vente.
+ * Une fiche dont l'équipe a remplacé le dessin par une photo n'est plus un exemple et reste en ligne.
+ */
+const hideDemo = (q: Queryable) =>
+  q.query(
+    `UPDATE products SET status = 'draft', updated_at = now()
+     WHERE sku = ANY($1) AND status IN ('available','reserved','sold') AND NOT EXISTS (SELECT 1 FROM unnest(images) i WHERE i NOT LIKE '/demo/%')`,
+    [DEMO.map((d) => d[0])],
+  );
+
+/** Horaires changés en français par l'équipe : reporte la même information en anglais et en arabe, si ces textes sont encore ceux de départ. */
+const translateHours = (q: Queryable) =>
+  q.query(
+    `UPDATE settings SET value = jsonb_set(value, '{hours}', (value->'hours') || $1::jsonb)
+     WHERE key = 'contact' AND value->'hours'->>'fr' = 'Lun – Dim · 09h – 18h / Ven OFF'
+       AND value->'hours'->>'en' = $2 AND value->'hours'->>'ar' = $3`,
+    [
+      JSON.stringify({ en: "Mon – Sun · 9am – 6pm / Closed Friday", ar: "الإثنين – الأحد · 09:00 – 18:00 / مغلق يوم الجمعة" }),
+      HOURS.en,
+      HOURS.ar,
+    ],
+  );
 
 export async function seed(db: Db) {
+  const live = (await getState(db, "data")) !== null; // base déjà en service, à ne pas confondre avec une installation neuve
   if ((await getState(db, "data")) !== DATA_VERSION) {
     await db.tx(async (q) => {
       await q.query(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
@@ -406,14 +444,12 @@ export async function seed(db: Db) {
 
   // Une seule fois : les anciennes inscriptions rattachaient les commandes passées sans compte sur la seule
   // foi de l'e-mail. On détache celles antérieures au compte ; le client les ajoute avec leur numéro.
-  if (!(await getState(db, GUEST_ORDERS_FIX))) {
-    await db.tx(async (q) => {
-      await q.query(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
-      if (await getState(q, GUEST_ORDERS_FIX)) return;
-      await q.query(`UPDATE orders SET user_id = NULL FROM users u WHERE orders.user_id = u.id AND orders.created_at < u.created_at`);
-      await setState(q, GUEST_ORDERS_FIX, "2026-12-28");
-    });
-  }
+  await once(db, "guest_orders_detached", "2026-12-28", (q) =>
+    q.query(`UPDATE orders SET user_id = NULL FROM users u WHERE orders.user_id = u.id AND orders.created_at < u.created_at`),
+  );
+  // Une installation neuve garde ses exemples publiés, pour voir le site rempli
+  await once(db, "demo_products_hidden", "2026-12-29", async (q) => live && hideDemo(q));
+  await once(db, "hours_translated", "2026-12-29", translateHours);
 
   if (config.adminEmail && config.adminPassword) {
     const admins = await db.query(`SELECT 1 FROM users WHERE role = 'admin' LIMIT 1`);
